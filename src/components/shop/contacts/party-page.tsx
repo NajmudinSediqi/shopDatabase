@@ -1,3 +1,4 @@
+import { useCurrencyState } from "@/lib/currency";
 import { savedExchangeRate } from "@/lib/format";
 import { ExchangeRateField } from "@/components/shop/widgets/exchange-rate-field";
 import { invoiceNumber } from "@/lib/format";
@@ -54,7 +55,7 @@ import { SearchInput } from "@/components/shop/widgets/search-input";
 import { useCustomers, useSuppliers } from "@/lib/queries";
 import { useMe, useSettings } from "@/hooks/use-me";
 import { billRemaining, validBillPayment } from "@/lib/bill-balance";
-import { jDate, money, num, today, type Currency } from "@/lib/format";
+import { jDate, money, moneyConverted, sumKnown, num, today, type Currency } from "@/lib/format";
 import { HandCoins, Users } from "lucide-react";
 
 type Kind = "customer" | "supplier";
@@ -66,6 +67,8 @@ type Party = {
   notes: string | null;
   AFN: number;
   USD: number;
+  AFN_other?: number | null;
+  USD_other?: number | null;
   supplier_type?: "supplier" | "payee";
 };
 const SUPPLIER_TYPES = [
@@ -74,6 +77,7 @@ const SUPPLIER_TYPES = [
 ];
 
 export function PartyPage({ kind }: { kind: Kind }) {
+  useCurrencyState();
   const { data: me } = useMe();
   const cq = useCustomers(kind === "customer");
   const sq = useSuppliers(kind === "supplier");
@@ -209,11 +213,11 @@ export function PartyPage({ kind }: { kind: Kind }) {
               ? "مجموع طلب از مشتریان (افغانی)"
               : "مجموع بدهی به تأمین‌کنندگان (افغانی)"
           }
-          value={money(totAFN, "AFN")}
+          value={moneyConverted(totAFN, "AFN", sumKnown(list.filter(p => p.AFN > 0).map(p => p.AFN_other)))}
           icon={HandCoins}
           tone="danger"
         />
-        <StatCard label="به دالر" value={money(totUSD, "USD")} icon={HandCoins} tone="gold" />
+        <StatCard label="به دالر" value={moneyConverted(totUSD, "USD", sumKnown(list.filter(p => p.USD > 0).map(p => p.USD_other)))} icon={HandCoins} tone="gold" />
       </div>
       <TableCard
         title={kind === "customer" ? "فهرست مشتریان" : "فهرست تأمین‌کنندگان"}
@@ -275,7 +279,7 @@ export function PartyPage({ kind }: { kind: Kind }) {
                             : "text-muted-foreground"
                       }
                     >
-                      {money(Math.abs(p.AFN), "AFN")}
+                      {moneyConverted(Math.abs(p.AFN), "AFN", p.AFN_other == null ? null : Math.abs(p.AFN_other))}
                       {p.AFN < 0 && (kind === "customer" ? " · طلب مشتری" : " · طلب ما")}
                     </span>
                     <span
@@ -287,7 +291,7 @@ export function PartyPage({ kind }: { kind: Kind }) {
                             : "text-xs text-muted-foreground"
                       }
                     >
-                      {money(Math.abs(p.USD), "USD")}
+                      {moneyConverted(Math.abs(p.USD), "USD", p.USD_other == null ? null : Math.abs(p.USD_other))}
                       {p.USD < 0 && (kind === "customer" ? " · طلب مشتری" : " · طلب ما")}
                     </span>
                   </div>
@@ -962,10 +966,10 @@ function HistorySheet({
                   <div className="flex items-center justify-between gap-2 text-[10px] md:text-xs">
                     <span className="text-muted-foreground">
                       پرداخت شده:{" "}
-                      <b className="tabular text-success">{money(r.bill.paid, r.currency)}</b> ·
+                      <b className="tabular text-success">{money(r.bill.paid, r.currency, savedExchangeRate(r))}</b> ·
                       باقی:{" "}
                       <b className="tabular text-destructive">
-                        {money(r.bill.remaining, r.currency)}
+                        {money(r.bill.remaining, r.currency, savedExchangeRate(r))}
                       </b>
                     </span>
                     {canPay && r.bill.remaining > 0 && (

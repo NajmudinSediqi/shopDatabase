@@ -9,7 +9,16 @@ vi.mock("@/hooks/use-me", () => ({ useSettings: () => ({ data: { usd_to_afn: 70 
 vi.mock("@/lib/queries", () => ({
   useProducts: () => ({
     isPending: false,
-    data: [{ id: "product", name: "ماشین اصلاح", code: "P1", pack_size: 6, shop_qty: mocks.stock }],
+    data: [
+      {
+        id: "product",
+        name: "ماشین اصلاح",
+        code: "P1",
+        pack_size: 6,
+        shop_qty: mocks.stock,
+        warehouse_qty: 30,
+      },
+    ],
   }),
 }));
 vi.mock("../widgets/searchable-select", () => ({
@@ -28,10 +37,25 @@ vi.mock("../widgets/selects", () => ({
       <option value="USD">دالر</option>
     </select>
   ),
-  OptionSelect: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
-    <select aria-label="واحد" value={value} onChange={(event) => onChange(event.target.value)}>
-      <option value="piece">دانه</option>
-      <option value="pack">بسته</option>
+  OptionSelect: ({
+    value,
+    onChange,
+    options,
+  }: {
+    value: string;
+    onChange: (value: string) => void;
+    options: { value: string; label: string }[];
+  }) => (
+    <select
+      aria-label={options.some((o) => o.value === "warehouse") ? "محل ارسال" : "واحد"}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
     </select>
   ),
 }));
@@ -39,6 +63,43 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   mocks.stock = 12;
+});
+
+it("can send warehouse stock when shop stock is empty", async () => {
+  mocks.stock = 0;
+  mocks.request.mockResolvedValueOnce({ data: "sale", error: null });
+  const client = new QueryClient();
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <SupplierProductPayment
+          supplier={{ id: "supplier", name: "دکاندار", AFN: 100, USD: 0 }}
+          onClose={mocks.close}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "محل ارسال" }), {
+      target: { value: "warehouse" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "جنس" }), {
+      target: { value: "product" },
+    });
+    const amounts = screen
+      .getAllByRole("spinbutton")
+      .filter((input) => input.getAttribute("aria-label") !== "نرخ ثبت دالر");
+    fireEvent.change(amounts[0]!, { target: { value: "10" } });
+    fireEvent.change(amounts[1]!, { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "ثبت ارسال و کاهش بدهی" }));
+    await waitFor(() =>
+      expect(mocks.request).toHaveBeenCalledWith(
+        "/actions/pay_supplier_products",
+        expect.objectContaining({ payload: expect.objectContaining({ location: "warehouse" }) }),
+      ),
+    );
+    expect(mocks.close).toHaveBeenCalled();
+  } finally {
+    client.clear();
+  }
 });
 
 it("accepts decimal quantities split across lines when they exactly match stock", async () => {

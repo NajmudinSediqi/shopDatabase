@@ -27,6 +27,8 @@ export function useProducts(enabled = true) {
           warehouse_qty: Number(s?.warehouse_qty ?? 0),
           shop_qty: Number(s?.shop_qty ?? 0),
           avg_cost_afn: Number(s?.avg_cost_afn ?? 0),
+          avg_cost_usd: s?.avg_cost_usd == null ? null : Number(s.avg_cost_usd),
+          last_buy_exchange_rate: s?.last_buy_exchange_rate == null ? null : Number(s.last_buy_exchange_rate),
           last_buy_price: s?.last_buy_price != null ? Number(s.last_buy_price) : null,
           last_buy_currency: (s?.last_buy_currency ?? null) as Currency | null,
         };
@@ -68,6 +70,8 @@ export function useCustomers(enabled = true) {
           ...x,
           AFN: Number(rows.find((r) => r.currency === "AFN")?.balance ?? 0),
           USD: Number(rows.find((r) => r.currency === "USD")?.balance ?? 0),
+          AFN_other: rows.some(r => r.currency === "AFN") ? rows.find(r => r.currency === "AFN")?.converted_balance ?? null : 0,
+          USD_other: rows.some(r => r.currency === "USD") ? rows.find(r => r.currency === "USD")?.converted_balance ?? null : 0,
         };
       });
     },
@@ -95,6 +99,8 @@ export function useSuppliers(enabled = true) {
           ...x,
           AFN: Number(rows.find((r) => r.currency === "AFN")?.balance ?? 0),
           USD: Number(rows.find((r) => r.currency === "USD")?.balance ?? 0),
+          AFN_other: rows.some(r => r.currency === "AFN") ? rows.find(r => r.currency === "AFN")?.converted_balance ?? null : 0,
+          USD_other: rows.some(r => r.currency === "USD") ? rows.find(r => r.currency === "USD")?.converted_balance ?? null : 0,
         };
       });
     },

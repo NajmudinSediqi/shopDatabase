@@ -1,4 +1,5 @@
-import type { Currency } from "./format";
+import { savedExchangeRate, type Currency } from "./format";
+import type { DisplayCurrency } from "./currency";
 
 export type PurchaseReportInvoice = {
   id: string;
@@ -7,6 +8,7 @@ export type PurchaseReportInvoice = {
   date: string;
   currency: Currency;
   rate: number;
+  exchange_rate?: number | null;
   total: number;
   paid: number;
   suppliers: { name: string } | null;
@@ -20,7 +22,8 @@ export type PurchaseReportInvoice = {
   supplier_payments: { amount: number }[];
 };
 
-export function purchaseReport(invoices: PurchaseReportInvoice[]) {
+export function purchaseReport(invoices: PurchaseReportInvoice[], display: DisplayCurrency = "original") {
+  const usd = display === "USD" && invoices.every(i => savedExchangeRate(i) != null || Number(i.total) === 0);
   const products = new Map<
     string,
     { id: string; name: string; pieces: number; cost: number; invoices: number }
@@ -29,7 +32,7 @@ export function purchaseReport(invoices: PurchaseReportInvoice[]) {
     paid = 0,
     remaining = 0;
   for (const invoice of invoices) {
-    const rate = invoice.currency === "USD" ? Number(invoice.rate) : 1;
+    const rate = (invoice.currency === "USD" ? Number(invoice.rate) : 1) / (usd ? savedExchangeRate(invoice) ?? 1 : 1);
     const total = Number(invoice.total);
     const payments =
       Number(invoice.paid) +
@@ -54,6 +57,7 @@ export function purchaseReport(invoices: PurchaseReportInvoice[]) {
     }
   }
   return {
+    currency: usd ? "USD" as const : "AFN" as const,
     cost,
     paid,
     remaining,

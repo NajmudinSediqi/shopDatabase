@@ -1,3 +1,4 @@
+import { useCurrencyState } from "@/lib/currency";
 import { savedExchangeRate } from "@/lib/format";
 import { invoiceNumber } from "@/lib/format";
 import { PartySelect } from "@/components/shop/widgets/party-select";
@@ -72,6 +73,7 @@ export function InvoiceList({
   onEditChange: (id?: string) => void;
   onDetail: (id: string) => void;
 }) {
+  useCurrencyState();
   const { data: me } = useMe();
   const { data: customers = [] } = useCustomers(kind === "sale");
   const { data: suppliers = [] } = useSuppliers(kind === "purchase");
@@ -301,7 +303,7 @@ export function InvoiceList({
                       {money(net, r.currency, savedExchangeRate(r))}
                     </TableCell>
                     <TableCell className="text-success tabular">
-                      {money(r.paid, r.currency)}
+                      {money(r.paid, r.currency, savedExchangeRate(r))}
                     </TableCell>
                     <TableCell>
                       {rem > 0 ? (
@@ -418,7 +420,7 @@ export function InvoiceList({
                         value={money(net, detail.currency, savedExchangeRate(detail))}
                         strong
                       />
-                      <Row label="پرداخت شده" value={money(detail.paid, detail.currency)} />
+                      <Row label="پرداخت شده" value={money(detail.paid, detail.currency, savedExchangeRate(detail))} />
                       <Row
                         label="باقی"
                         value={

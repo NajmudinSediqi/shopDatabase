@@ -14,9 +14,11 @@ import {
 import { Card } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DateRangeFilter, PageHeader, StatCard, TrendChart } from "@/components/shop";
-import { useDaily, useSummary } from "@/lib/reports";
+import { useDaily, useSummary, summaryMoney, summaryAmounts } from "@/lib/reports";
+import { useCurrencyState } from "@/lib/currency";
+import { HistoricalRateNotice } from "@/components/shop/widgets/historical-rate-notice";
 import { grossProfit, netIncome } from "@/lib/calc";
-import { jDate, jalaliMonthRange, money } from "@/lib/format";
+import { jDate, jalaliMonthRange, money, moneyTotals } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/reports")({
@@ -53,6 +55,7 @@ function range(p: Preset, custom: { from: string; to: string }) {
 }
 
 function ReportsPage() {
+  const { display } = useCurrencyState();
   const [preset, setPreset] = useState<Preset>("all");
   const [custom, setCustom] = useState({ from: "", to: "" });
   const r = range(preset, custom);
@@ -61,6 +64,8 @@ function ReportsPage() {
 
   const gross = s ? grossProfit(s) : 0;
   const net = s ? netIncome(s) : 0;
+  const usdNet = summaryAmounts(s, "net").usd;
+  const shownNet = display === "USD" && usdNet != null ? usdNet : net;
 
   return (
     <>
@@ -92,20 +97,21 @@ function ReportsPage() {
         </ToggleGroup>
       </DateRangeFilter>
 
+      <HistoricalRateNotice missing={!!s?.usd && Object.values(s.usd).some(v => v == null)} />
       <Card
         className={cn(
           "mb-6 border p-4 shadow-soft animate-rise md:p-6",
-          net >= 0 ? "border-success/30 bg-success/5" : "border-destructive/30 bg-destructive/5",
+          shownNet >= 0 ? "border-success/30 bg-success/5" : "border-destructive/30 bg-destructive/5",
         )}
       >
         <div className="flex flex-wrap items-center gap-3 md:gap-4">
           <div
             className={cn(
               "flex size-10 shrink-0 items-center justify-center rounded-xl md:size-12",
-              net >= 0 ? "bg-success/15 text-success" : "bg-destructive/12 text-destructive",
+              shownNet >= 0 ? "bg-success/15 text-success" : "bg-destructive/12 text-destructive",
             )}
           >
-            {net >= 0 ? (
+            {shownNet >= 0 ? (
               <TrendingUp className="size-5 md:size-6" />
             ) : (
               <TrendingDown className="size-5 md:size-6" />
@@ -113,15 +119,15 @@ function ReportsPage() {
           </div>
           <div className="min-w-0">
             <div className="text-[11px] text-muted-foreground md:text-sm">
-              {net >= 0 ? "سود خالص" : "زیان خالص"}
+              {shownNet >= 0 ? "سود خالص" : "زیان خالص"}
             </div>
             <div
               className={cn(
                 "text-xl font-extrabold tabular md:text-4xl",
-                net >= 0 ? "text-success" : "text-destructive",
+                shownNet >= 0 ? "text-success" : "text-destructive",
               )}
             >
-              {money(Math.abs(net), "AFN")}
+              {summaryMoney(s, "net", shownNet < 0 ? -1 : 1)}
             </div>
           </div>
           <div className="ms-auto hidden max-w-[14rem] text-[11px] leading-5 text-muted-foreground md:block md:text-xs">
@@ -133,27 +139,27 @@ function ReportsPage() {
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard
           label="عاید فروش"
-          value={money(s?.revenue_afn ?? 0)}
+          value={summaryMoney(s, "revenue_afn")}
           hint={`افغانی: ${money(s?.revenue_by_currency?.AFN ?? 0)} · دالر: ${money(s?.revenue_by_currency?.USD ?? 0, "USD")}`}
           icon={ShoppingCart}
           tone="success"
         />
         <StatCard
           label="قیمت خرید اجناس فروخته‌شده"
-          value={money(s?.cogs_afn ?? 0)}
+          value={summaryMoney(s, "cogs_afn")}
           icon={PackageMinus}
         />
         <StatCard
           label="سود ناخالص (فروش − قیمت خرید)"
-          value={money(gross)}
+          value={summaryMoney(s, "gross")}
           icon={TrendingUp}
           tone="gold"
         />
-        <StatCard label="مصارف" value={money(s?.expenses_afn ?? 0)} icon={Receipt} tone="danger" />
-        <StatCard label="معاشات" value={money(s?.salaries_afn ?? 0)} icon={UserCog} tone="danger" />
+        <StatCard label="مصارف" value={summaryMoney(s, "expenses_afn")} icon={Receipt} tone="danger" />
+        <StatCard label="معاشات" value={summaryMoney(s, "salaries_afn")} icon={UserCog} tone="danger" />
         <StatCard
           label="مجموع خریدها (برای اطلاع)"
-          value={money(s?.purchases_afn ?? 0)}
+          value={summaryMoney(s, "purchases_afn")}
           icon={Truck}
         />
       </div>
@@ -166,13 +172,13 @@ function ReportsPage() {
         <Card className="p-5 shadow-soft">
           <h3 className="mb-4 font-bold">صورت حساب</h3>
           <div className="space-y-3 text-sm">
-            <Line label="عاید فروش" value={s?.revenue_afn ?? 0} />
-            <Line label="قیمت خرید اجناس" value={-(s?.cogs_afn ?? 0)} />
-            <Line label="سود ناخالص" value={gross} bold />
-            <Line label="مصارف" value={-(s?.expenses_afn ?? 0)} />
-            <Line label="معاشات" value={-(s?.salaries_afn ?? 0)} />
+            <Line label="عاید فروش" value={s?.revenue_afn ?? 0} usd={s?.usd?.revenue_afn} />
+            <Line label="قیمت خرید اجناس" value={-(s?.cogs_afn ?? 0)} usd={s?.usd?.cogs_afn == null ? null : -s.usd.cogs_afn!} />
+            <Line label="سود ناخالص" value={gross} usd={summaryAmounts(s, "gross").usd} bold />
+            <Line label="مصارف" value={-(s?.expenses_afn ?? 0)} usd={s?.usd?.expenses_afn == null ? null : -s.usd.expenses_afn!} />
+            <Line label="معاشات" value={-(s?.salaries_afn ?? 0)} usd={s?.usd?.salaries_afn == null ? null : -s.usd.salaries_afn!} />
             <div className="border-t pt-3">
-              <Line label={net >= 0 ? "سود خالص" : "زیان خالص"} value={net} bold />
+              <Line label={shownNet >= 0 ? "سود خالص" : "زیان خالص"} value={net} usd={summaryAmounts(s, "net").usd} bold />
             </div>
           </div>
           {(s?.expenses_by_category?.length ?? 0) > 0 && (
@@ -182,7 +188,7 @@ function ReportsPage() {
               </h4>
               <div className="space-y-2">
                 {s!.expenses_by_category.map((c) => (
-                  <Line key={c.name} label={c.name} value={c.amount} />
+                  <Line key={c.name} label={c.name} value={c.amount} usd={c.amount_usd} />
                 ))}
               </div>
             </>
@@ -193,12 +199,12 @@ function ReportsPage() {
   );
 }
 
-function Line({ label, value, bold }: { label: string; value: number; bold?: boolean }) {
+function Line({ label, value, usd, bold }: { label: string; value: number; usd?: number | null | undefined; bold?: boolean }) {
   return (
     <div className={`flex justify-between ${bold ? "font-bold" : ""}`}>
       <span className={bold ? "" : "text-muted-foreground"}>{label}</span>
       <span className={`tabular ${value < 0 ? "text-destructive" : ""}`} dir="ltr">
-        {money(value)}
+        {moneyTotals(value, usd)}
       </span>
     </div>
   );

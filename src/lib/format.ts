@@ -47,13 +47,44 @@ export function money(
   const rate = Number(savedRate);
   let v = Number(n ?? 0);
   let c = currency;
-  if (display !== "original" && display !== currency && Number.isFinite(rate) && rate > 0) {
-    v = display === "USD" ? v / rate : v * rate;
+  if (display !== "original" && display !== currency && (v === 0 || (Number.isFinite(rate) && rate > 0))) {
+    v = v === 0 ? 0 : display === "USD" ? v / rate : v * rate;
     c = display;
   }
   // LRI…PDI = عدد همیشه چپ‌به‌راست نوشته شود تا منفی و علامت پول جابه‌جا نیفتد
   const minus = v < 0 ? "\u2212" : "";
   return `\u2066${minus}${num(Math.abs(v))} ${CURRENCY_SYMBOL[c]}\u2069`;
+}
+
+/** Already aggregated historical values; never divide a mixed-rate total by one quote. */
+export function moneyTotals(afn: number, usd: number | null | undefined) {
+  return getCurrencyState().display === "USD" && usd != null && Number.isFinite(usd)
+    ? invoiceMoney(usd, "USD") : invoiceMoney(afn, "AFN");
+}
+
+export function moneyConverted(amount: number, currency: Currency, other: number | null | undefined) {
+  const { display } = getCurrencyState();
+  return display !== "original" && display !== currency && other != null
+    ? invoiceMoney(other, display) : invoiceMoney(amount, currency);
+}
+
+export function sumKnown(values: (number | null | undefined)[]): number | null {
+  return values.some(v => v == null || !Number.isFinite(v)) ? null : values.reduce<number>((sum, v) => sum + Number(v), 0);
+}
+
+export function sumAfnInUsd<T>(rows: T[], amount: (row: T) => number, quote: (row: T) => number | null) {
+  return sumKnown(rows.map(row => {
+    const value = amount(row), rate = quote(row);
+    return value === 0 ? 0 : rate != null && rate > 0 ? value / rate : null;
+  }));
+}
+
+export function sumConverted<T>(rows: T[], amount: (row: T) => number, currency: (row: T) => Currency, target: Currency, quote: (row: T) => number | null) {
+  return sumKnown(rows.map(row => {
+    const n = amount(row), rate = quote(row);
+    if (n === 0 || currency(row) === target) return n;
+    return rate != null && rate > 0 ? target === "USD" ? n / rate : n * rate : null;
+  }));
 }
 
 /** Unknown old rates must never fall back to today's market quote. */

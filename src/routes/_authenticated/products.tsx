@@ -1,3 +1,4 @@
+import { useCurrencyState } from "@/lib/currency";
 import { savedExchangeRate } from "@/lib/format";
 import { DateRangeFilter } from "@/components/shop/widgets/date-range-filter";
 import { CategoriesDialog } from "@/components/shop/categories-dialog";
@@ -84,6 +85,7 @@ const empty: Form = {
 };
 
 function ProductsPage() {
+  useCurrencyState();
   const { data: me } = useMe();
   const { data: products = [] } = useProducts();
   const { data: cats = [] } = useCategories();
@@ -228,7 +230,7 @@ function ProductsPage() {
                 {me?.can("costs.view") && (
                   <TableCell className="tabular">
                     {p.last_buy_price != null
-                      ? money(p.last_buy_price, p.last_buy_currency ?? "AFN")
+                      ? money(p.last_buy_price, p.last_buy_currency ?? "AFN", p.last_buy_exchange_rate)
                       : "—"}
                   </TableCell>
                 )}

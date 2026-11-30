@@ -1,3 +1,5 @@
+import { moneyConverted, sumConverted } from "@/lib/format";
+import { useCurrencyState } from "@/lib/currency";
 import { savedExchangeRate } from "@/lib/format";
 import { invoiceNumber } from "@/lib/format";
 import { brandedTitle } from "@/lib/branding-shared";
@@ -69,6 +71,7 @@ type Pay = {
 };
 
 function AccountPage() {
+  useCurrencyState();
   const { kind, id } = Route.useParams();
   const c = kind !== "supplier";
   const [cur, setCur] = useState<"all" | Currency>("all");
@@ -160,6 +163,7 @@ function AccountPage() {
               id: `invoice:${x.id}`,
               date: x.date,
               amount: Number(x.paid),
+              exchange_rate: savedExchangeRate(x),
               currency: x.currency,
               note: "پرداخت هنگام ثبت فاکتور",
               bill: `فاکتور #${invoiceNumber(x, "purchase")}`,
@@ -262,6 +266,15 @@ function AccountPage() {
   if (error) return <p role="alert">{errMsg(error)}</p>;
   if (isPending) return <p>در حال بارگذاری صورت‌حساب…</p>;
 
+  function paymentsMoney(currency: Currency) {
+    const rows = (data?.pays ?? []).filter(p => p.currency === currency);
+    return moneyConverted(sum(currency), currency, sumConverted(rows, p => p.amount, p => p.currency, currency === "AFN" ? "USD" : "AFN", savedExchangeRate));
+  }
+  function balanceMoney(currency: Currency) {
+    const b = data?.balances.find(b => b.currency === currency);
+    const other = b ? b.converted_balance : 0;
+    return moneyConverted(c ? bal(currency) : Math.abs(bal(currency)), currency, other == null ? null : c ? other : Math.abs(other));
+  }
   return (
     <>
       <PageHeader
@@ -282,25 +295,25 @@ function AccountPage() {
       <div className="mb-4 grid grid-cols-2 gap-2 md:mb-6 md:grid-cols-4 md:gap-4">
         <StatCard
           label={c ? "دریافت شده (افغانی)" : "پرداخت و تسویه شده (افغانی)"}
-          value={money(sum("AFN"), "AFN")}
+          value={paymentsMoney("AFN")}
           icon={Wallet}
           tone="success"
         />
         <StatCard
           label={c ? "دریافت شده (دالر)" : "پرداخت و تسویه شده (دالر)"}
-          value={money(sum("USD"), "USD")}
+          value={paymentsMoney("USD")}
           icon={Wallet}
           tone="gold"
         />
         <StatCard
           label={!c && bal("AFN") < 0 ? "طلب ما از تأمین‌کننده (افغانی)" : "باقی (افغانی)"}
-          value={money(c ? bal("AFN") : Math.abs(bal("AFN")), "AFN")}
+          value={balanceMoney("AFN")}
           icon={HandCoins}
           tone={!c && bal("AFN") < 0 ? "success" : "danger"}
         />
         <StatCard
           label={!c && bal("USD") < 0 ? "طلب ما از تأمین‌کننده (دالر)" : "باقی (دالر)"}
-          value={money(c ? bal("USD") : Math.abs(bal("USD")), "USD")}
+          value={balanceMoney("USD")}
           icon={HandCoins}
           tone={!c && bal("USD") < 0 ? "success" : "danger"}
         />

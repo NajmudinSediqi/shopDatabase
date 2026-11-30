@@ -1,3 +1,4 @@
+import { usdSum } from "./valuation.mjs";
 import { assert } from "./errors.mjs";
 
 function dateValue(value) {
@@ -58,13 +59,13 @@ export async function salesLines(tx, args = {}) {
   const join =
     "FROM sale_items i JOIN sales s ON s.id=i.sale_id JOIN products p ON p.id=i.product_id LEFT JOIN customers c ON c.id=s.customer_id";
   const [stats] = await tx.unsafe(
-    `SELECT COUNT(*) AS total,COUNT(DISTINCT s.id) AS invoices,COALESCE(SUM(i.pieces),0) AS pieces,COALESCE(SUM(CASE WHEN s.currency='AFN' THEN i.qty*i.unit_price ELSE 0 END),0) AS afn,COALESCE(SUM(CASE WHEN s.currency='USD' THEN i.qty*i.unit_price ELSE 0 END),0) AS usd ${join} ${where}`,
+    `SELECT COUNT(*) AS total,COUNT(DISTINCT s.id) AS invoices,COALESCE(SUM(i.pieces),0) AS pieces,COALESCE(SUM(CASE WHEN s.currency='AFN' THEN i.qty*i.unit_price ELSE 0 END),0) AS afn,COALESCE(SUM(CASE WHEN s.currency='USD' THEN i.qty*i.unit_price ELSE 0 END),0) AS usd,${usdSum("CASE WHEN s.currency='AFN' THEN i.qty*i.unit_price ELSE 0 END", "s.exchange_rate")} AS afn_other,COALESCE(SUM(CASE WHEN s.currency='USD' THEN i.qty*i.unit_price*s.rate ELSE 0 END),0) AS usd_other ${join} ${where}`,
     values,
   );
   const size = 20;
   const page = Math.min(args.page ?? 1, Math.max(1, Math.ceil(Number(stats.total) / size)));
   const rows = await tx.unsafe(
-    `SELECT i.id,i.sale_id,i.product_id,p.name AS product_name,s.customer_id,COALESCE(c.name,s.walk_in_name) AS customer_name,s.invoice_no,s.invoice_code,s.date,s.currency,i.qty,i.pieces,i.unit_kind,i.unit_price,i.qty*i.unit_price AS line_total ${join} ${where} ORDER BY s.date DESC,s.invoice_no DESC,i.id${args.export_all ? "" : ` LIMIT ${size} OFFSET ${(page - 1) * size}`}`,
+    `SELECT i.id,i.sale_id,i.product_id,p.name AS product_name,s.customer_id,COALESCE(c.name,s.walk_in_name) AS customer_name,s.invoice_no,s.invoice_code,s.date,s.currency,s.rate,s.exchange_rate,i.qty,i.pieces,i.unit_kind,i.unit_price,i.qty*i.unit_price AS line_total ${join} ${where} ORDER BY s.date DESC,s.invoice_no DESC,i.id${args.export_all ? "" : ` LIMIT ${size} OFFSET ${(page - 1) * size}`}`,
     values,
   );
   return {

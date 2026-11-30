@@ -1,3 +1,5 @@
+import { HistoricalRateNotice } from "@/components/shop/widgets/historical-rate-notice";
+import { useCurrencyState } from "@/lib/currency";
 import { savedExchangeRate } from "@/lib/format";
 import { invoiceNumber } from "@/lib/format";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -7,7 +9,7 @@ import { Coins, Truck, Wallet } from "lucide-react";
 import { api } from "@/integrations/api/client";
 import { useMe } from "@/hooks/use-me";
 import { brandedTitle } from "@/lib/branding-shared";
-import { jDate, money, num } from "@/lib/format";
+import { jDate, money, invoiceMoney, num } from "@/lib/format";
 import { purchaseReport } from "@/lib/purchase-report";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +33,7 @@ export const Route = createFileRoute("/_authenticated/purchase-report")({
 });
 
 function PurchaseReportPage() {
+  const { display } = useCurrencyState();
   const { data: me } = useMe();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -67,7 +70,7 @@ function PurchaseReportPage() {
       i.suppliers?.name.toLowerCase().includes(term) ||
       i.purchase_items.some((p) => p.products?.name.toLowerCase().includes(term)),
   );
-  const report = purchaseReport(filtered);
+  const report = purchaseReport(filtered, display);
   const products = usePaged(report.products);
   const page = usePaged(filtered);
   if (!me?.can("reports.purchase.view")) return <p>دسترسی به گزارشات ندارید.</p>;
@@ -75,7 +78,7 @@ function PurchaseReportPage() {
     <>
       <PageHeader
         title="گزارش خرید"
-        description="اجناس، فاکتورها و پرداخت‌های خرید؛ مبالغ خلاصه با نرخ ثبت فاکتور به افغانی تبدیل شده‌اند."
+        description="اجناس، فاکتورها و پرداخت‌های خرید؛ تبدیل مبالغ با نرخ ثبت‌شده هر فاکتور انجام می‌شود."
       />
       <DateRangeFilter
         from={from}
@@ -90,6 +93,7 @@ function PurchaseReportPage() {
           placeholder="شماره فاکتور، تأمین‌کننده یا جنس…"
         />
       </DateRangeFilter>
+      <HistoricalRateNotice missing={display === "USD" && report.currency !== "USD" && filtered.length > 0} />
       {!validRange ? (
         <p role="alert">تاریخ شروع باید پیش از تاریخ پایان باشد.</p>
       ) : error ? (
@@ -106,9 +110,9 @@ function PurchaseReportPage() {
             </p>
           )}
           <div className="mb-5 grid gap-3 sm:grid-cols-3">
-            <StatCard label="مجموع خرید" value={money(report.cost)} icon={Truck} />
-            <StatCard label="پرداخت شده" value={money(report.paid)} icon={Coins} tone="success" />
-            <StatCard label="باقی پرداخت" value={money(report.remaining)} icon={Wallet} />
+            <StatCard label="مجموع خرید" value={invoiceMoney(report.cost, report.currency)} icon={Truck} />
+            <StatCard label="پرداخت شده" value={invoiceMoney(report.paid, report.currency)} icon={Coins} tone="success" />
+            <StatCard label="باقی پرداخت" value={invoiceMoney(report.remaining, report.currency)} icon={Wallet} />
           </div>
           <div className="space-y-5">
             <TableCard title="اجناس خریداری‌شده" count={report.products.length}>
@@ -129,7 +133,7 @@ function PurchaseReportPage() {
                       <TableCell className="whitespace-normal">{p.name}</TableCell>
                       <TableCell>{num(p.pieces)}</TableCell>
                       <TableCell>{num(p.invoices)}</TableCell>
-                      <TableCell>{money(p.cost)}</TableCell>
+                      <TableCell>{invoiceMoney(p.cost, report.currency)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -161,7 +165,7 @@ function PurchaseReportPage() {
                         <TableCell>{jDate(i.date)}</TableCell>
                         <TableCell>{i.suppliers?.name ?? "عمومی"}</TableCell>
                         <TableCell>{money(i.total, i.currency, savedExchangeRate(i))}</TableCell>
-                        <TableCell>{money(paid, i.currency)}</TableCell>
+                        <TableCell>{money(paid, i.currency, savedExchangeRate(i))}</TableCell>
                         <TableCell>
                           {money(Number(i.total) - paid, i.currency, savedExchangeRate(i))}
                         </TableCell>

@@ -1,9 +1,10 @@
+import { useCurrencyState } from "@/lib/currency";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CalendarDays, CheckCircle2, Receipt, Wallet } from "lucide-react";
 import { api } from "@/integrations/api/client";
 import { useMe } from "@/hooks/use-me";
-import { invoiceMoney, num, today } from "@/lib/format";
+import { money, moneyConverted, savedExchangeRate, sumConverted, num, today } from "@/lib/format";
 import {
   employeePaymentMonths,
   PAYMENT_STATUS,
@@ -34,6 +35,7 @@ import {
 import { Pager, usePaged } from "./widgets/pager";
 
 export function EmployeePaymentHistory({ id, onBack }: { id: string; onBack: () => void }) {
+  useCurrencyState();
   const { data: me } = useMe();
   const allowed = !!(me?.can("payroll.view") || me?.can("reports.view"));
   const [year, setYear] = useState("all");
@@ -118,6 +120,12 @@ export function EmployeePaymentHistory({ id, onBack }: { id: string; onBack: () 
       </>
     );
   const person = employee.data;
+  const otherCurrency = person.currency === "AFN" ? "USD" as const : "AFN" as const;
+  const monthPaid = (month: typeof months[number], kind?: "advance" | "salary") => {
+    const items = month.payments.filter(p => p.currency === person.currency && (!kind || p.payment_type === kind));
+    const amount = kind === "advance" ? month.advances : kind === "salary" ? month.salaryPaid : month.paid;
+    return moneyConverted(amount, person.currency, sumConverted(items, p => Number(p.amount), p => p.currency, otherCurrency, savedExchangeRate));
+  };
   return (
     <>
       <PageHeader
@@ -131,7 +139,7 @@ export function EmployeePaymentHistory({ id, onBack }: { id: string; onBack: () 
         </Badge>
         <span className="text-sm">
           معاش ماهانه فعلی:{" "}
-          <bdi className="font-semibold">{invoiceMoney(person.salary, person.currency)}</bdi>
+          <bdi className="font-semibold">{money(person.salary, person.currency, savedExchangeRate(person))}</bdi>
         </span>
         <p className="w-full text-xs leading-6 text-muted-foreground">
           مبنای وضعیت و مانده هر ماه، معاش و واحد پول فعلی کارمند است. تاریخچه تغییر معاش ذخیره نشده
@@ -175,12 +183,12 @@ export function EmployeePaymentHistory({ id, onBack }: { id: string; onBack: () 
       <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="خلاصه سوابق معاش">
         <StatCard
           label="مجموع پرداخت افغانی در فیلتر"
-          value={invoiceMoney(total("AFN"), "AFN")}
+          value={moneyConverted(total("AFN"), "AFN", sumConverted(originals.filter(p => p.currency === "AFN"), p => Number(p.amount), p => p.currency, "USD", savedExchangeRate))}
           icon={Wallet}
         />
         <StatCard
           label="مجموع پرداخت دالری در فیلتر"
-          value={invoiceMoney(total("USD"), "USD")}
+          value={moneyConverted(total("USD"), "USD", sumConverted(originals.filter(p => p.currency === "USD"), p => Number(p.amount), p => p.currency, "AFN", savedExchangeRate))}
           icon={Wallet}
           tone="gold"
         />
@@ -220,18 +228,18 @@ export function EmployeePaymentHistory({ id, onBack }: { id: string; onBack: () 
                 data-state={visible?.period === month.period ? "selected" : undefined}
               >
                 <TableCell className="whitespace-nowrap font-medium">{month.period}</TableCell>
-                <TableCell>{invoiceMoney(month.due, person.currency)}</TableCell>
+                <TableCell>{money(month.due, person.currency, savedExchangeRate(person))}</TableCell>
                 <TableCell>
-                  {month.mismatch ? "—" : invoiceMoney(month.advances, person.currency)}
+                  {month.mismatch ? "—" : monthPaid(month, "advance")}
                 </TableCell>
                 <TableCell>
-                  {month.mismatch ? "—" : invoiceMoney(month.salaryPaid, person.currency)}
+                  {month.mismatch ? "—" : monthPaid(month, "salary")}
                 </TableCell>
                 <TableCell className="font-semibold">
-                  {month.mismatch ? "—" : invoiceMoney(month.paid, person.currency)}
+                  {month.mismatch ? "—" : monthPaid(month)}
                 </TableCell>
                 <TableCell>
-                  {month.status === "review" ? "—" : invoiceMoney(month.remaining, person.currency)}
+                  {month.status === "review" ? "—" : money(month.remaining, person.currency, savedExchangeRate(person))}
                 </TableCell>
                 <TableCell>
                   <Badge
@@ -285,16 +293,16 @@ export function EmployeePaymentHistory({ id, onBack }: { id: string; onBack: () 
                 </span>
               </div>
               <div className="grid gap-2 rounded-lg border bg-muted/30 p-3 text-sm sm:grid-cols-3">
-                <p>معاش مبنا: {invoiceMoney(visible.due, person.currency)}</p>
+                <p>معاش مبنا: {money(visible.due, person.currency, savedExchangeRate(person))}</p>
                 <p>
                   مجموع دریافت:{" "}
-                  {visible.mismatch ? "—" : invoiceMoney(visible.paid, person.currency)}
+                  {visible.mismatch ? "—" : monthPaid(visible)}
                 </p>
                 <p>
                   مانده:{" "}
                   {visible.status === "review"
                     ? "—"
-                    : invoiceMoney(visible.remaining, person.currency)}
+                    : money(visible.remaining, person.currency, savedExchangeRate(person))}
                 </p>
               </div>
               {visible.mismatch && (
@@ -341,7 +349,7 @@ function MonthPayments({ period, payments }: { period: string; payments: Employe
                 {payment.payment_type === "advance" ? "پرداخت میان‌ماه" : "پرداخت معاش"}
               </TableCell>
               <TableCell className="font-semibold tabular">
-                {invoiceMoney(payment.amount, payment.currency)}
+                {money(payment.amount, payment.currency, savedExchangeRate(payment))}
               </TableCell>
               <TableCell className="whitespace-normal text-muted-foreground">
                 {payment.note || "—"}

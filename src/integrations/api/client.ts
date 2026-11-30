@@ -5,6 +5,9 @@ type Resources = Schema["Tables"] & Schema["Views"];
 type Resource = keyof Resources;
 type Row<K extends Resource> = Resources[K]["Row"];
 type Joined = {
+  customer_balances: { converted_balance: number | null };
+  supplier_balances: { converted_balance: number | null };
+  product_stock: { avg_cost_usd: number | null; last_buy_exchange_rate: number | null };
   products: { categories: Row<"categories"> | null };
   user_roles: { roles: Row<"roles"> | null };
   sales: {
@@ -174,7 +177,7 @@ export const api = {
   rpc<K extends keyof Schema["Functions"]>(name: K, args: Schema["Functions"][K]["Args"]) {
     return apiRequest<Schema["Functions"][K]["Returns"]>(`/actions/${name}`, args);
   },
-  async mutateBusiness(name: "update_sale" | "update_purchase" | "change_stock_movement", args: { id: string; payload?: unknown; values?: unknown }): Promise<Result<string>> {
+  async mutateBusiness(name: "update_sale" | "update_purchase" | "change_stock_movement", args: { id: string; payload?: unknown; values?: unknown; confirm_transfer?: boolean }): Promise<Result<string>> {
     const result = await apiRequest<string>(`/actions/${name}`, args);
     if (result.error?.status === 404 && result.error.message === "Unknown action") {
       return { data: null, error: { status: 404, message: "سرور نسخه قدیمی را اجرا می‌کند. سرور backend را دوباره راه‌اندازی کنید (برای توسعه: npm run backend:dev)." } };

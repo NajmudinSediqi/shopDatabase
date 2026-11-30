@@ -1,3 +1,4 @@
+import { HistoricalRateNotice } from "@/components/shop/widgets/historical-rate-notice";
 import { brandedTitle } from "@/lib/branding-shared";
 import { Pager, usePaged } from "@/components/shop/widgets/pager";
 import { Package } from "lucide-react";
@@ -24,7 +25,8 @@ import {
 import { EmptyRow, PageHeader, StatCard, TableCard, NameCell } from "@/components/shop";
 import { useProducts } from "@/lib/queries";
 import { useMe } from "@/hooks/use-me";
-import { money, num } from "@/lib/format";
+import { money, moneyTotals, sumKnown, savedExchangeRate, num } from "@/lib/format";
+import { useCurrencyState } from "@/lib/currency";
 import { stockLabel } from "@/lib/units";
 import { useState } from "react";
 import { SearchableSelect } from "@/components/shop/widgets/searchable-select";
@@ -49,6 +51,7 @@ export const Route = createFileRoute("/_authenticated/warehouse")({
 });
 
 function WarehousePage() {
+  useCurrencyState();
   const { data: me } = useMe();
   const { data: products = [] } = useProducts();
   const [search, setSearch] = useState("");
@@ -82,6 +85,7 @@ function WarehousePage() {
   });
 
   const stockValue = filtered.reduce((a, p) => a + Math.max(0, p.stock) * p.avg_cost_afn, 0);
+  const stockValueUsd = sumKnown(filtered.map(p => p.stock <= 0 ? 0 : p.avg_cost_usd == null ? null : p.stock * p.avg_cost_usd));
   const low = filtered.filter((p) => p.stock <= Number(p.min_stock));
   const productIds = new Set(filtered.map((p) => p.id));
   const totalIn = moves
@@ -105,11 +109,12 @@ function WarehousePage() {
           </Button>
         }
       />
+      {me?.can("costs.view") && <HistoricalRateNotice missing={stockValueUsd == null} />}
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {me?.can("costs.view") && (
           <StatCard
             label="ارزش کل انبار"
-            value={money(stockValue, "AFN")}
+            value={moneyTotals(stockValue, stockValueUsd)}
             icon={Boxes}
             tone="gold"
           />
@@ -227,12 +232,12 @@ function WarehousePage() {
                   </Badge>
                 </TableCell>
                 {me?.can("costs.view") && (
-                  <TableCell className="tabular">{money(p.avg_cost_afn, "AFN")}</TableCell>
+                  <TableCell className="tabular">{moneyTotals(p.avg_cost_afn, p.avg_cost_usd)}</TableCell>
                 )}
-                <TableCell className="tabular">{money(p.sell_price, p.currency)}</TableCell>
+                <TableCell className="tabular">{money(p.sell_price, p.currency, savedExchangeRate(p))}</TableCell>
                 {me?.can("costs.view") && (
                   <TableCell className="font-semibold tabular">
-                    {money(Math.max(0, p.stock) * p.avg_cost_afn, "AFN")}
+                    {moneyTotals(Math.max(0, p.stock) * p.avg_cost_afn, p.stock <= 0 ? 0 : p.avg_cost_usd == null ? null : p.stock * p.avg_cost_usd)}
                   </TableCell>
                 )}
               </TableRow>

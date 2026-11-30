@@ -1,6 +1,14 @@
-# Deployment release — 2026-11-22
+# Deployment release — 2026-11-29
+
+Warehouse/shop transfers can be deleted after explicit confirmation. Both linked stock movements are removed in one transaction; deletion is rejected if it would leave negative stock. Invoice-generated stock movements remain protected.
+
+Display-currency preferences now apply to inventory, stock movements, reports and account totals using saved historical exchange rates. Inventory USD cost is weighted from inbound stock records. Remaining debts use their invoice rates; excess credits use their payment rates. Legacy records without a saved rate remain in their original currency rather than using today's rate. No new database migration is required.
 
 This release reduces repeated browser requests and includes bounded child-process cleanup.
+
+Supplier product settlements can now dispatch from either **دکان** (shop) or **گدام** (warehouse), selected per transaction. Product choices show both stock quantities. Stock validation, edits, deletion and supplier history respect that source. Ordinary customer sales still draw only from shop stock. Location is recorded through existing stock movements; no schema migration is needed.
+
+The default launcher includes `managed-service.cjs` for child-side IPC parent-loss handling. The isolated Ubuntu/Node 24 workflow passed all 12 tests; see README.md for the run link and remaining Namecheap-specific limitations. Extract `app.cjs`, `launcher.cjs` and `managed-service.cjs` together with the rest of this release.
 
 - Page queries reuse fresh data for one minute; inactive cache stays in browser memory for 15 minutes. No default interval polling. Stale queries can refresh on navigation, focus or reconnect. Local mutations retain their existing invalidations.
 - Session requests are shared between route guards and the user hook, with a five-minute freshness window. Session/role/profile checks run every five minutes while visible; backend permission checks remain authoritative for every API request. Permission changes from another device can take up to five minutes to appear in navigation.

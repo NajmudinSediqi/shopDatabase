@@ -5,7 +5,8 @@ import { Coins, Package, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/integrations/api/client";
 import { useMe } from "@/hooks/use-me";
-import { invoiceMoney, jDate, num, salesDateRange, type SalesDatePreset } from "@/lib/format";
+import { money, moneyConverted, savedExchangeRate, jDate, num, salesDateRange, type SalesDatePreset } from "@/lib/format";
+import { useCurrencyState } from "@/lib/currency";
 import { buildInvoiceLinesPrint } from "@/lib/invoice-lines-print";
 import { printHtml } from "@/lib/print";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,7 @@ const presets: { value: SalesDatePreset; label: string }[] = [
 const emptyFilters = { from: "", to: "", product: "all", customer: "all" };
 
 export function InvoiceLinesPage({ kind }: { kind: "sale" | "purchase" }) {
+  useCurrencyState();
   const purchase = kind === "purchase";
   const { data: me } = useMe();
   const allowed = !!me?.can(purchase ? "purchases.list.view" : "sales.list.view");
@@ -91,7 +93,7 @@ export function InvoiceLinesPage({ kind }: { kind: "sale" | "purchase" }) {
     queryFn: async () => {
       const { data, error } = await api.rpc(action, { ...args, page });
       if (error) throw error;
-      return data;
+      return data as typeof data & { stats: { afn_other?: number | null; usd_other?: number | null }; rows: (NonNullable<typeof data>["rows"][number] & { rate?: number; exchange_rate?: number | null })[] };
     },
   });
   const ready = !invalidRange && !ledger.error && !ledger.isPlaceholderData;
@@ -242,12 +244,12 @@ export function InvoiceLinesPage({ kind }: { kind: "sale" | "purchase" }) {
         />
         <StatCard
           label="مجموع اجناس افغانی"
-          value={data ? invoiceMoney(data.stats.afn, "AFN") : "—"}
+          value={data ? moneyConverted(data.stats.afn, "AFN", data.stats.afn_other) : "—"}
           icon={Coins}
         />
         <StatCard
           label="مجموع اجناس دالری"
-          value={data ? invoiceMoney(data.stats.usd, "USD") : "—"}
+          value={data ? moneyConverted(data.stats.usd, "USD", data.stats.usd_other) : "—"}
           icon={Coins}
           tone="gold"
         />
@@ -329,10 +331,10 @@ export function InvoiceLinesPage({ kind }: { kind: "sale" | "purchase" }) {
                   </TableCell>
                   <TableCell>{item.unit_kind === "pack" ? "بسته / کارتن" : "دانه"}</TableCell>
                   <TableCell className="tabular">
-                    {invoiceMoney(item.unit_price, item.currency)}
+                    {money(item.unit_price, item.currency, savedExchangeRate(item))}
                   </TableCell>
                   <TableCell className="font-semibold tabular">
-                    {invoiceMoney(item.line_total, item.currency)}
+                    {money(item.line_total, item.currency, savedExchangeRate(item))}
                   </TableCell>
                 </TableRow>
               ))}

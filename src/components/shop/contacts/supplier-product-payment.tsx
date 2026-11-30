@@ -32,6 +32,7 @@ type Line = {
   unit_kind: "piece" | "pack";
 };
 export type EditableSupplierSettlement = {
+  location?: "shop" | "warehouse";
   id: string;
   date: string;
   currency: Currency;
@@ -83,6 +84,7 @@ export function SupplierProductPayment({
       ? String(editing.exchange_rate ?? (editing.currency === "USD" ? editing.rate : ""))
       : "",
   );
+  const [location, setLocation] = useState<"shop" | "warehouse">(editing?.location ?? "shop");
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [lines, setLines] = useState<Line[]>(() =>
     editing
@@ -106,7 +108,7 @@ export function SupplierProductPayment({
     ) / 100;
   const balance = supplier[currency] + (editing?.currency === currency ? editing.total : 0);
   const restored = new Map<string, number>();
-  for (const item of editing?.items ?? [])
+  for (const item of location === (editing?.location ?? "shop") ? (editing?.items ?? []) : [])
     restored.set(
       item.product_id,
       Math.round(((restored.get(item.product_id) ?? 0) + item.pieces) * 100) / 100,
@@ -156,11 +158,13 @@ export function SupplierProductPayment({
         Math.round(Number(line.unit_price) * 100) <= 0
       )
         return `قیمت واحد برای «${product.name}» وارد کنید.`;
-      const available = Number(product.shop_qty) + (restored.get(line.product_id) ?? 0);
+      const available =
+        Number(location === "warehouse" ? product.warehouse_qty : product.shop_qty) +
+        (restored.get(line.product_id) ?? 0);
       if (!Number.isFinite(available) || !Number.isFinite(sizeFor(line)))
         return `موجودی «${product.name}» معتبر نیست؛ اجناس را دوباره دریافت کنید.`;
       if ((quantities.get(line.product_id) ?? 0) > available)
-        return `موجودی دکان برای «${product.name}» کافی نیست؛ قابل استفاده ${num(available)} دانه، تعداد انتخاب‌شده ${num(quantities.get(line.product_id) ?? 0)} دانه. اگر جنس در گدام است، نخست آن را به دکان انتقال دهید.`;
+        return `موجودی ${location === "warehouse" ? "گدام" : "دکان"} برای «${product.name}» کافی نیست؛ قابل استفاده ${num(available)} دانه، تعداد انتخاب‌شده ${num(quantities.get(line.product_id) ?? 0)} دانه.`;
     }
     if (!Number.isFinite(total) || total <= 0 || !lines.length)
       return "حداقل یک جنس با تعداد و قیمت معتبر اضافه کنید.";
@@ -187,6 +191,7 @@ export function SupplierProductPayment({
           payload: {
             request_id: requestId.current,
             supplier_id: supplier.id,
+            location,
             date,
             currency,
             rate: effectiveRate,
@@ -251,6 +256,16 @@ export function SupplierProductPayment({
               </Field>
             }
           </div>
+          <Field label="محل ارسال اجناس">
+            <OptionSelect
+              value={location}
+              onChange={(value) => setLocation(value as "shop" | "warehouse")}
+              options={[
+                { value: "shop", label: "دکان" },
+                { value: "warehouse", label: "گدام" },
+              ]}
+            />
+          </Field>
           {productError && <p role="alert">دریافت اجناس ناموفق بود.</p>}
           <Button variant="outline" onClick={() => void refetchProducts?.()}>
             دریافت دوباره موجودی
@@ -265,7 +280,7 @@ export function SupplierProductPayment({
                     onChange={(product_id) => update(line.key, { product_id })}
                     options={products.map((p) => ({
                       value: p.id,
-                      label: `${p.name} · موجودی قابل استفاده ${num(p.shop_qty + (restored.get(p.id) ?? 0))} دانه`,
+                      label: `${p.name} · دکان: ${num(p.shop_qty)} · گدام: ${num(p.warehouse_qty)} · قابل استفاده: ${num(Number(location === "warehouse" ? p.warehouse_qty : p.shop_qty) + (restored.get(p.id) ?? 0))} دانه`,
                       code: p.code,
                     }))}
                   />

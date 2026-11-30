@@ -1,7 +1,7 @@
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { jDate, num } from "@/lib/format";
+import { jDate, num, invoiceMoney, type Currency } from "@/lib/format";
 
-export function TrendChart({ data }: { data: { day: string; revenue: number; profit: number; expenses: number }[] }) {
+export function TrendChart({ data }: { data: { day: string; revenue: number; profit: number; expenses: number; currency?: Currency }[] }) {
   return (
     <div className="h-56 w-full md:h-72" dir="ltr">
       <ResponsiveContainer>
@@ -22,7 +22,7 @@ export function TrendChart({ data }: { data: { day: string; revenue: number; pro
           <Tooltip
             contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12, direction: "rtl", fontFamily: "Vazirmatn" }}
             labelFormatter={(d) => jDate(d as string)}
-            formatter={(v: number, name) => [num(v) + " ؋", name === "revenue" ? "فروش" : name === "profit" ? "سود ناخالص" : "مصارف"]}
+            formatter={(v: number, name) => [invoiceMoney(v, data[0]?.currency ?? "AFN"), name === "revenue" ? "فروش" : name === "profit" ? "سود ناخالص" : "مصارف"]}
           />
           <Area type="monotone" dataKey="revenue" stroke="var(--chart-1)" strokeWidth={2} fill="url(#gRev)" />
           <Area type="monotone" dataKey="profit" stroke="var(--chart-2)" strokeWidth={2} fill="url(#gProf)" />

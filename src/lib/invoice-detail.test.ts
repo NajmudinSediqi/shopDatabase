@@ -25,9 +25,9 @@ describe("purchase report", () => {
       { id: "a", invoice_no: 1, date: "2026-11-10", currency: "USD", rate: 70, total: 20, paid: 5, suppliers: null, supplier_payments: [{ amount: 3 }], purchase_items: [item, item] },
       { id: "b", invoice_no: 2, date: "2026-11-10", currency: "AFN", rate: 80, total: 10, paid: 10, suppliers: null, supplier_payments: [], purchase_items: [item] },
     ]);
-    expect(report).toEqual({ cost: 1410, paid: 570, remaining: 840, products: [{ id: "p", name: "Test", pieces: 72, cost: 1410, invoices: 2 }] });
+    expect(report).toEqual({ currency: "AFN", cost: 1410, paid: 570, remaining: 840, products: [{ id: "p", name: "Test", pieces: 72, cost: 1410, invoices: 2 }] });
   });
   it("handles an empty date range", () => {
-    expect(purchaseReport([])).toEqual({ cost: 0, paid: 0, remaining: 0, products: [] });
+    expect(purchaseReport([])).toEqual({ currency: "AFN", cost: 0, paid: 0, remaining: 0, products: [] });
   });
 });

@@ -1,4 +1,5 @@
 import { assert } from "./errors.mjs";
+import { usdSum } from "./valuation.mjs";
 
 const normalizeName = (value) =>
   value.normalize("NFKC").replace(/[يى]/g, "ی").replace(/ك/g, "ک").trim().replace(/\s+/g, " ");
@@ -79,7 +80,11 @@ export async function expenseLedger(tx, args = {}) {
     monthFrom = dateValue(args.month_from),
     monthTo = dateValue(args.month_to);
   const [stats] = await tx.unsafe(
-    `SELECT COUNT(*) AS total,COALESCE(SUM(amount*rate),0) AS total_afn,COALESCE(SUM(CASE WHEN date=? THEN amount*rate ELSE 0 END),0) AS today_afn,COALESCE(SUM(CASE WHEN date BETWEEN ? AND ? THEN amount*rate ELSE 0 END),0) AS month_afn FROM expenses e ${where}`,
+    `SELECT COUNT(*) AS total,COALESCE(SUM(amount*rate),0) AS total_afn,
+     ${usdSum("amount*rate", "COALESCE(exchange_rate,CASE WHEN currency='USD' THEN rate END)")} AS total_usd,
+     ${usdSum(`CASE WHEN date='${today}' THEN amount*rate ELSE 0 END`, "COALESCE(exchange_rate,CASE WHEN currency='USD' THEN rate END)")} AS today_usd,
+     ${usdSum(`CASE WHEN date BETWEEN '${monthFrom}' AND '${monthTo}' THEN amount*rate ELSE 0 END`, "COALESCE(exchange_rate,CASE WHEN currency='USD' THEN rate END)")} AS month_usd,
+     COALESCE(SUM(CASE WHEN date=? THEN amount*rate ELSE 0 END),0) AS today_afn,COALESCE(SUM(CASE WHEN date BETWEEN ? AND ? THEN amount*rate ELSE 0 END),0) AS month_afn FROM expenses e ${where}`,
     [today, monthFrom, monthTo, ...values],
   );
   assert(args.export_all == null || typeof args.export_all === "boolean", 400, "Invalid export option");
@@ -100,7 +105,11 @@ export async function expenseLedger(tx, args = {}) {
     args.expense_type ? [args.expense_type] : [],
   );
   const withdrawals = await tx.unsafe(
-    `SELECT person_name,COUNT(*) AS count,COALESCE(SUM(CASE WHEN currency='AFN' THEN amount ELSE 0 END),0) AS afn,COALESCE(SUM(CASE WHEN currency='USD' THEN amount ELSE 0 END),0) AS usd,COALESCE(SUM(amount*rate),0) AS total_afn FROM expenses e ${where}${where ? " AND" : "WHERE"} expense_type='withdrawal' GROUP BY person_name ORDER BY person_name`,
+    `SELECT person_name,COUNT(*) AS count,COALESCE(SUM(CASE WHEN currency='AFN' THEN amount ELSE 0 END),0) AS afn,COALESCE(SUM(CASE WHEN currency='USD' THEN amount ELSE 0 END),0) AS usd,
+     ${usdSum("CASE WHEN currency='AFN' THEN amount ELSE 0 END")} AS afn_other,
+     COALESCE(SUM(CASE WHEN currency='USD' THEN amount*rate ELSE 0 END),0) AS usd_other,
+     ${usdSum("amount*rate", "COALESCE(exchange_rate,CASE WHEN currency='USD' THEN rate END)")} AS total_usd,
+     COALESCE(SUM(amount*rate),0) AS total_afn FROM expenses e ${where}${where ? " AND" : "WHERE"} expense_type='withdrawal' GROUP BY person_name ORDER BY person_name`,
     values,
   );
   return { rows, people: people.map((p) => p.person_name), withdrawals, stats, page, size };

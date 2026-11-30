@@ -26,7 +26,7 @@ vi.mock("@/lib/queries", () => ({
   useCustomers: () => ({ data: [] }),
   useSuppliers: () => ({ data: [] }),
 }));
-vi.mock("@/lib/reports", () => ({ useSummary: mocks.summary, useDaily: mocks.daily }));
+vi.mock("@/lib/reports", async (original) => ({ ...(await original<typeof import("@/lib/reports")>()), useSummary: mocks.summary, useDaily: mocks.daily }));
 vi.mock("@/components/shop/widgets/date-range-filter", () => ({
   DateRangeFilter: ({
     from,

@@ -1,3 +1,4 @@
+import { useCurrencyState } from "@/lib/currency";
 import { ExchangeRateField } from "@/components/shop/widgets/exchange-rate-field";
 import { savedExchangeRate } from "@/lib/format";
 import { brandedTitle } from "@/lib/branding-shared";
@@ -90,6 +91,7 @@ function EmployeesPage() {
 }
 
 export function EmployeesList({ onHistory }: { onHistory: (id: string) => void }) {
+  useCurrencyState();
   const inv = useInvalidate();
   const { data: settings } = useSettings();
   const { data: me } = useMe();

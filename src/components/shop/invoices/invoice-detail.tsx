@@ -1,3 +1,4 @@
+import { useCurrencyState } from "@/lib/currency";
 import { savedExchangeRate, rateNumber } from "@/lib/format";
 import { invoiceNumber } from "@/lib/format";
 import { useQuery } from "@tanstack/react-query";
@@ -45,6 +46,7 @@ export function InvoiceDetail({
       setPrinting(false);
     }
   }
+  useCurrencyState();
   const { data: me } = useMe();
   const allowed = !!me?.can(kind === "sale" ? "sales.view" : "purchases.view");
   const showProfit = kind === "sale" && !!(me?.can("reports.view") || me?.can("costs.view"));
@@ -222,9 +224,9 @@ export function InvoiceDetail({
           <p className="font-bold">
             قابل پرداخت: {money(totals.net, invoice.currency, savedExchangeRate(invoice))}
           </p>
-          <p>پرداخت شده: {money(totals.paid, invoice.currency)}</p>
+          <p>پرداخت شده: {money(totals.paid, invoice.currency, savedExchangeRate(invoice))}</p>
           <p>باقی: {money(totals.remaining, invoice.currency, savedExchangeRate(invoice))}</p>
-          {showProfit && <p className="font-bold">سود ناخالص: {money(totals.profit)}</p>}
+          {showProfit && <p className="font-bold">سود ناخالص: {money(totals.profit, "AFN", savedExchangeRate(invoice))}</p>}
         </Card>
         {kind === "purchase" && (
           <p className="text-sm text-muted-foreground">

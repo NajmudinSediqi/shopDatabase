@@ -4,6 +4,8 @@ import { validateSalaryPayment } from "./payroll.mjs";
 import { validateSupplier, saveSupplier } from "./suppliers.mjs";
 import { validateExpense, expenseLedger } from "./expenses.mjs";
 import { validateBillSettings } from "./bill-settings.mjs";
+import { stockValuations } from "./valuation.mjs";
+import { balanceValuations } from "./balance-valuation.mjs";
 import { validateCategory } from "./categories.mjs";
 import { salesLines } from "./sales-lines.mjs";
 import { purchaseLines } from "./purchase-lines.mjs";
@@ -511,6 +513,17 @@ export async function queryData(sql, columns, user, request) {
         values,
       );
       result = await projectRows(tx, columns, user, table, rows, tree);
+      if (table === "product_stock" && tree.fields.has("avg_cost_afn") && tree.fields.has("product_id")) {
+        const quotes = new Map((await stockValuations(tx, rows.map(row => row.product_id))).map(row => [row.product_id, row]));
+        for (const row of result) Object.assign(row, quotes.get(row.product_id));
+      }
+      if (["customer_balances", "supplier_balances"].includes(table) && tree.fields.has("balance")) {
+        const party = table === "customer_balances" ? "customer_id" : "supplier_id";
+        if (tree.fields.has(party) && tree.fields.has("currency")) {
+          const values = await balanceValuations(tx, table, result);
+          for (const row of result) row.converted_balance = values.get(`${row[party]}:${row.currency}`) ?? null;
+        }
+      }
     } else {
       assert(
         ![

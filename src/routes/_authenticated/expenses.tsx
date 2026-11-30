@@ -1,3 +1,4 @@
+import { useCurrencyState } from "@/lib/currency";
 import { ExchangeRateField } from "@/components/shop/widgets/exchange-rate-field";
 import { brandedTitle } from "@/lib/branding-shared";
 import { Pager } from "@/components/shop/widgets/pager";
@@ -42,7 +43,7 @@ import {
 } from "@/components/shop";
 import { useInvalidate } from "@/lib/queries";
 import { useMe, useSettings } from "@/hooks/use-me";
-import { jalaliMonthRange, invoiceMoney, num, today, type Currency } from "@/lib/format";
+import { jalaliMonthRange, money, moneyTotals, moneyConverted, sumKnown, savedExchangeRate, num, today, type Currency } from "@/lib/format";
 import { buildWithdrawalReport, withdrawalPeriod } from "@/lib/withdrawal-report";
 import { printHtml } from "@/lib/print";
 
@@ -61,6 +62,7 @@ export const Route = createFileRoute("/_authenticated/expenses")({
 });
 
 export function ExpensesPage() {
+  useCurrencyState();
   const [tab, setTab] = useState("expense");
   const { data: me } = useMe();
   const types = (["expense", "withdrawal"] as const).filter((type) =>
@@ -159,7 +161,7 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
         page,
       });
       if (error) throw error;
-      return data;
+      return data as Omit<NonNullable<typeof data>, "withdrawals"> & { stats: NonNullable<typeof data>["stats"] & { total_usd?: number | null; today_usd?: number | null; month_usd?: number | null }; withdrawals: (NonNullable<typeof data>["withdrawals"][number] & { afn_other?: number | null; usd_other?: number | null; total_usd?: number | null })[] };
     },
   });
   const rows = ledger.data?.rows ?? [];
@@ -275,12 +277,12 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
         <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="آمار برداشت‌ها">
           <StatCard
             label="مجموع برداشت افغانی"
-            value={stats ? invoiceMoney(withdrawalTotals.afn, "AFN") : "—"}
+            value={stats ? moneyConverted(withdrawalTotals.afn, "AFN", sumKnown((ledger.data?.withdrawals ?? []).map(r => r.afn_other))) : "—"}
             icon={Receipt}
           />
           <StatCard
             label="مجموع برداشت دالری"
-            value={stats ? invoiceMoney(withdrawalTotals.usd, "USD") : "—"}
+            value={stats ? moneyConverted(withdrawalTotals.usd, "USD", sumKnown((ledger.data?.withdrawals ?? []).map(r => r.usd_other))) : "—"}
             icon={Receipt}
             tone="gold"
           />
@@ -291,7 +293,7 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
           />
           <StatCard
             label="معادل مجموع به افغانی"
-            value={stats ? invoiceMoney(withdrawalTotals.total_afn, "AFN") : "—"}
+            value={stats ? moneyTotals(withdrawalTotals.total_afn, sumKnown((ledger.data?.withdrawals ?? []).map(r => r.total_usd))) : "—"}
             icon={Receipt}
             tone="danger"
           />
@@ -300,19 +302,19 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
         <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label="مجموع امروز در فیلتر"
-            value={stats ? invoiceMoney(stats.today_afn, "AFN") : "—"}
+            value={stats ? moneyTotals(stats.today_afn, stats.today_usd) : "—"}
             icon={Receipt}
             tone="danger"
           />
           <StatCard
             label="مجموع این ماه در فیلتر"
-            value={stats ? invoiceMoney(stats.month_afn, "AFN") : "—"}
+            value={stats ? moneyTotals(stats.month_afn, stats.month_usd) : "—"}
             icon={CalendarDays}
             tone="gold"
           />
           <StatCard
             label={withdrawal ? "مجموع برداشت‌ها در فیلتر" : "مجموع مصارف در فیلتر"}
-            value={stats ? invoiceMoney(stats.total_afn, "AFN") : "—"}
+            value={stats ? moneyTotals(stats.total_afn, stats.total_usd) : "—"}
             icon={Receipt}
           />
           <StatCard label="تعداد نتایج" value={stats ? num(stats.total) : "—"} icon={Receipt} />
@@ -418,7 +420,7 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
                     {!withdrawal && <TableCell>{r.person_name ?? "—"}</TableCell>}
                     <TableCell className="text-muted-foreground">{r.description}</TableCell>
                     <TableCell className="font-semibold tabular">
-                      {invoiceMoney(r.amount, r.currency)}
+                      {money(r.amount, r.currency, savedExchangeRate(r))}
                     </TableCell>
                     <TableCell>
                       {canManage && (

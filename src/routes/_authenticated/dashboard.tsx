@@ -18,9 +18,9 @@ import { Badge } from "@/components/ui/badge";
 import { DateRangeFilter, EmptyState, PageHeader, StatCard, TrendChart } from "@/components/shop";
 import { useMe } from "@/hooks/use-me";
 import { useCustomers, useProducts, useSuppliers } from "@/lib/queries";
-import { useDaily, useSummary } from "@/lib/reports";
+import { useDaily, useSummary, summaryMoney } from "@/lib/reports";
 import { netIncome } from "@/lib/calc";
-import { money, num } from "@/lib/format";
+import { money, moneyConverted, moneyTotals, sumKnown, num } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: ({ match }) => ({
@@ -58,6 +58,7 @@ function Dashboard() {
   const { data: suppliers = [] } = useSuppliers(canSuppliers);
 
   const stockValue = products.reduce((a, p) => a + Math.max(0, p.stock) * p.avg_cost_afn, 0);
+  const stockUsd = sumKnown(products.map(p => p.stock <= 0 ? 0 : p.avg_cost_usd == null ? null : p.stock * p.avg_cost_usd));
   const low = products.filter((p) => p.stock <= Number(p.min_stock));
   const custDebt = customers.reduce(
     (a, c) => ({ AFN: a.AFN + Math.max(0, c.AFN), USD: a.USD + Math.max(0, c.USD) }),
@@ -98,12 +99,12 @@ function Dashboard() {
       {admin && (
         <Card className="mb-6 overflow-hidden p-5 md:p-6">
           <div className="text-xs font-medium text-muted-foreground">سود / زیان خالص</div>
-          <div className="mt-2 text-4xl font-extrabold tabular">{money(periodNet, "AFN")}</div>
+          <div className="mt-2 text-4xl font-extrabold tabular">{summaryMoney(summary, "net")}</div>
           <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 border-t pt-4 text-xs text-muted-foreground md:gap-x-8">
-            <span>فروش: {money(summary?.revenue_afn ?? 0)}</span>
-            <span>قیمت خرید اجناس فروخته‌شده: {money(summary?.cogs_afn ?? 0)}</span>
-            <span>مصارف: {money(summary?.expenses_afn ?? 0)}</span>
-            <span>معاشات: {money(summary?.salaries_afn ?? 0)}</span>
+            <span>فروش: {summaryMoney(summary, "revenue_afn")}</span>
+            <span>قیمت خرید اجناس فروخته‌شده: {summaryMoney(summary, "cogs_afn")}</span>
+            <span>مصارف: {summaryMoney(summary, "expenses_afn")}</span>
+            <span>معاشات: {summaryMoney(summary, "salaries_afn")}</span>
           </div>
         </Card>
       )}
@@ -112,20 +113,20 @@ function Dashboard() {
         {admin && (
           <StatCard
             label="مجموع فروش"
-            value={money(summary?.revenue_afn ?? 0)}
+            value={summaryMoney(summary, "revenue_afn")}
             hint={`${num(summary?.sales_count ?? 0)} فاکتور`}
             icon={ShoppingCart}
             tone="success"
           />
         )}
         {admin && (
-          <StatCard label="ارزش انبار" value={money(stockValue)} icon={Boxes} tone="gold" />
+          <StatCard label="ارزش انبار" value={moneyTotals(stockValue, stockUsd)} icon={Boxes} tone="gold" />
         )}
         {canCustomers && (
           <StatCard
             label="طلب از مشتریان"
-            value={money(custDebt.AFN)}
-            hint={money(custDebt.USD, "USD")}
+            value={moneyConverted(custDebt.AFN, "AFN", sumKnown(customers.filter(p => p.AFN > 0).map(p => p.AFN_other)))}
+            hint={moneyConverted(custDebt.USD, "USD", sumKnown(customers.filter(p => p.USD > 0).map(p => p.USD_other)))}
             icon={HandCoins}
             tone="danger"
           />
@@ -133,8 +134,8 @@ function Dashboard() {
         {admin && (
           <StatCard
             label="بدهی به تأمین‌کنندگان"
-            value={money(supDebt.AFN)}
-            hint={money(supDebt.USD, "USD")}
+            value={moneyConverted(supDebt.AFN, "AFN", sumKnown(suppliers.filter(p => p.AFN > 0).map(p => p.AFN_other)))}
+            hint={moneyConverted(supDebt.USD, "USD", sumKnown(suppliers.filter(p => p.USD > 0).map(p => p.USD_other)))}
             icon={Building2}
           />
         )}

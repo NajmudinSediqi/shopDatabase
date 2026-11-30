@@ -1,3 +1,5 @@
+import { HistoricalRateNotice } from "@/components/shop/widgets/historical-rate-notice";
+import { useCurrencyState } from "@/lib/currency";
 import { brandedTitle } from "@/lib/branding-shared";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
@@ -19,7 +21,7 @@ import { NameCell } from "@/components/shop/widgets/name-cell";
 import { SearchInput } from "@/components/shop/widgets/search-input";
 import { DateRangeFilter } from "@/components/shop/widgets/date-range-filter";
 import { Pager, usePaged } from "@/components/shop/widgets/pager";
-import { money, num } from "@/lib/format";
+import { invoiceMoney, num } from "@/lib/format";
 import { productReport } from "@/lib/product-report";
 
 export const Route = createFileRoute("/_authenticated/product-report")({
@@ -37,6 +39,7 @@ export const Route = createFileRoute("/_authenticated/product-report")({
 });
 
 function ProductReportPage() {
+  const { display } = useCurrencyState();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [q, setQ] = useState("");
@@ -48,7 +51,7 @@ function ProductReportPage() {
       let qy = api
         .from("sale_items")
         .select(
-          "sale_id, product_id, qty, pieces, unit_price, unit_cost_afn, products(name), sales!inner(date, currency, rate, total, discount)",
+          "sale_id, product_id, qty, pieces, unit_price, unit_cost_afn, products(name), sales!inner(date, currency, rate, exchange_rate, total, discount)",
         )
         .limit(10000);
       if (from) qy = qy.gte("sales.date", from);
@@ -66,6 +69,7 @@ function ProductReportPage() {
         unit_cost_afn: Number(r.unit_cost_afn),
         currency: r.sales.currency,
         rate: Number(r.sales.rate),
+        exchange_rate: r.sales.exchange_rate,
         invoice_total: Number(r.sales.total),
         invoice_discount: Number(r.sales.discount),
       }));
@@ -76,10 +80,10 @@ function ProductReportPage() {
     const latest = new Map<string, string>();
     for (const line of lines)
       if (line.date > (latest.get(line.product_id) ?? "")) latest.set(line.product_id, line.date);
-    return productReport(lines).sort((a, b) =>
+    return productReport(lines, display).sort((a, b) =>
       (latest.get(b.product_id) ?? "").localeCompare(latest.get(a.product_id) ?? ""),
     );
-  }, [lines]);
+  }, [lines, display]);
   const rows = useMemo(
     () => all.filter((r) => r.name.toLowerCase().includes(q.trim().toLowerCase())),
     [all, q],
@@ -94,18 +98,20 @@ function ProductReportPage() {
   );
   const pg = usePaged(rows);
 
+  const reportCurrency = all[0]?.currency ?? "AFN";
   return (
     <>
       <PageHeader
         title="گزارش فروش اجناس"
-        description="تعداد دانه‌های فروخته‌شده، عاید و سود هر جنس (به افغانی)"
+        description="تعداد دانه‌های فروخته‌شده، عاید و سود هر جنس با نرخ ثبت‌شده در تاریخ فروش"
       />
+      <HistoricalRateNotice missing={display === "USD" && reportCurrency !== "USD" && all.length > 0} />
       <div className="mb-3 grid gap-3 sm:grid-cols-3 md:mb-6">
         <StatCard label="دانه‌های فروخته‌شده" value={num(tot.pieces)} icon={Package} />
-        <StatCard label="عاید فروش" value={money(tot.revenue, "AFN")} icon={Coins} />
+        <StatCard label="عاید فروش" value={invoiceMoney(tot.revenue, reportCurrency)} icon={Coins} />
         <StatCard
           label="سود"
-          value={money(tot.profit, "AFN")}
+          value={invoiceMoney(tot.profit, reportCurrency)}
           icon={TrendingUp}
           tone={tot.profit >= 0 ? "success" : "danger"}
         />
@@ -141,14 +147,14 @@ function ProductReportPage() {
                 </TableCell>
                 <TableCell className="tabular">{num(r.pieces)}</TableCell>
                 <TableCell className="tabular">{num(r.invoices)}</TableCell>
-                <TableCell className="tabular font-semibold">{money(r.revenue, "AFN")}</TableCell>
+                <TableCell className="tabular font-semibold">{invoiceMoney(r.revenue, r.currency)}</TableCell>
                 <TableCell className="tabular text-muted-foreground">
-                  {money(r.cost, "AFN")}
+                  {invoiceMoney(r.cost, r.currency)}
                 </TableCell>
                 <TableCell
                   className={`tabular font-semibold ${r.profit >= 0 ? "text-success" : "text-destructive"}`}
                 >
-                  {money(r.profit, "AFN")}
+                  {invoiceMoney(r.profit, r.currency)}
                 </TableCell>
                 <TableCell className="tabular">
                   {r.revenue ? `${num(Math.round((r.profit / r.revenue) * 100))}٪` : "—"}
@@ -160,9 +166,9 @@ function ProductReportPage() {
                 <TableCell>مجموع</TableCell>
                 <TableCell className="tabular">{num(tot.pieces)}</TableCell>
                 <TableCell />
-                <TableCell className="tabular">{money(tot.revenue, "AFN")}</TableCell>
-                <TableCell className="tabular">{money(tot.revenue - tot.profit, "AFN")}</TableCell>
-                <TableCell className="tabular">{money(tot.profit, "AFN")}</TableCell>
+                <TableCell className="tabular">{invoiceMoney(tot.revenue, reportCurrency)}</TableCell>
+                <TableCell className="tabular">{invoiceMoney(tot.revenue - tot.profit, reportCurrency)}</TableCell>
+                <TableCell className="tabular">{invoiceMoney(tot.profit, reportCurrency)}</TableCell>
                 <TableCell />
               </TableRow>
             )}

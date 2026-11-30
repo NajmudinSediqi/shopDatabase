@@ -3,6 +3,7 @@ import { assert } from "./errors.mjs";
 import { insertRecord, lockProducts, quote } from "./db.mjs";
 import { nextInvoiceCode } from "./invoice-numbers.mjs";
 import { snapshotExchangeRate } from "./exchange-rates.mjs";
+import { usdSum } from "./valuation.mjs";
 const round = (n, d = 2) => Number(n.toFixed(d));
 const today = () =>
   new Intl.DateTimeFormat("en-CA", {
@@ -80,7 +81,7 @@ async function invoice(tx, user, kind, p, existingId, settlement = false) {
     : [];
   const lockedIds = [...oldItems.map((i) => i.product_id), ...p.items.map((i) => i.product_id)];
   await lockProducts(tx, lockedIds);
-  let original;
+  let original, originalLocation;
   if (existingId) {
     [original] = await tx.unsafe(`SELECT * FROM ${table} WHERE id=? FOR UPDATE`, [existingId]);
     assert(original, 404, "فاکتور یافت نشد");
@@ -98,6 +99,11 @@ async function invoice(tx, user, kind, p, existingId, settlement = false) {
       "فاکتور تغییر کرده؛ دوباره تلاش کنید",
     );
     oldItems.splice(0, oldItems.length, ...current);
+    if (settlement) {
+      const [source] =
+        await tx`SELECT MIN(location) AS location FROM stock_movements WHERE ref_type=${kind} AND ref_id=${existingId}`;
+      originalLocation = source?.location;
+    }
     await tx`DELETE FROM stock_movements WHERE ref_type=${kind} AND ref_id=${existingId}`;
     await tx.unsafe(`DELETE FROM ${itemTable} WHERE ${foreignKey}=?`, [existingId]);
   }
@@ -140,7 +146,7 @@ async function invoice(tx, user, kind, p, existingId, settlement = false) {
   await snapshotExchangeRate(tx, table, rateSnapshot, original);
   const rate = p.currency === "USD" ? round(rateSnapshot.rate, 4) : 1,
     date = dateValue(p.date ?? today()),
-    location = sale ? "shop" : (p.location ?? "shop");
+    location = sale && !settlement ? "shop" : (p.location ?? originalLocation ?? "shop");
   assert(["warehouse", "shop"].includes(location), 400, "محل نامعتبر");
   const values = {
     date,
@@ -219,7 +225,12 @@ async function invoice(tx, user, kind, p, existingId, settlement = false) {
       sale && sameProduct
         ? (Number(previous.qty) * Number(previous.unit_cost_afn)) / Number(previous.pieces)
         : Number(stock.avg_cost_afn);
-    if (sale) assert(Number(stock.shop_qty) >= pieces, 400, `موجودی کافی نیست: ${product.name}`);
+    if (sale)
+      assert(
+        Number(stock[location === "warehouse" ? "warehouse_qty" : "shop_qty"]) >= pieces,
+        400,
+        `موجودی ${location === "warehouse" ? "گدام" : "دکان"} کافی نیست: ${product.name}`,
+      );
     const item = { product_id: it.product_id, qty, unit_price: price, unit_kind: unit, pieces };
     if (previous) item.id = previous.id;
     if (sale) {
@@ -343,7 +354,7 @@ function reportDates(text) {
 async function summary(tx, a) {
   const [from, to] = range(a),
     params = [from, from, to, to];
-  const total = async (text) => (await tx.unsafe(reportDates(text), params))[0].value ?? 0;
+  const total = async (text) => (await tx.unsafe(reportDates(text), params))[0].value;
   const sales = await tx.unsafe(
     reportDates(
       "SELECT currency,SUM(total-discount) AS amount FROM sales WHERE date BETWEEN ? AND ? GROUP BY currency",
@@ -351,6 +362,13 @@ async function summary(tx, a) {
     params,
   );
   return {
+    usd: {
+      revenue_afn: await total(`SELECT ${usdSum("(total-discount)*rate", "COALESCE(exchange_rate,CASE WHEN currency='USD' THEN rate END)")} AS value FROM sales WHERE date BETWEEN ? AND ?`),
+      cogs_afn: await total(`SELECT ${usdSum("si.qty*si.unit_cost_afn", "COALESCE(s.exchange_rate,CASE WHEN s.currency='USD' THEN s.rate END)")} AS value FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.date BETWEEN ? AND ?`),
+      purchases_afn: await total(`SELECT ${usdSum("total*rate", "COALESCE(exchange_rate,CASE WHEN currency='USD' THEN rate END)")} AS value FROM purchases WHERE date BETWEEN ? AND ?`),
+      expenses_afn: await total(`SELECT ${usdSum("amount*rate", "COALESCE(exchange_rate,CASE WHEN currency='USD' THEN rate END)")} AS value FROM expenses WHERE date BETWEEN ? AND ?`),
+      salaries_afn: await total(`SELECT ${usdSum("amount*rate", "COALESCE(exchange_rate,CASE WHEN currency='USD' THEN rate END)")} AS value FROM salary_payments WHERE date BETWEEN ? AND ?`),
+    },
     revenue_afn: await total(
       "SELECT COALESCE(SUM((total-discount)*rate),0) AS value FROM sales WHERE date BETWEEN ? AND ?",
     ),
@@ -370,7 +388,7 @@ async function summary(tx, a) {
     sales_count: await total("SELECT COUNT(*) AS value FROM sales WHERE date BETWEEN ? AND ?"),
     expenses_by_category: await tx.unsafe(
       reportDates(
-        "SELECT COALESCE(c.name,'بدون دسته') AS name,SUM(e.amount*e.rate) AS amount FROM expenses e LEFT JOIN expense_categories c ON c.id=e.category_id WHERE e.date BETWEEN ? AND ? GROUP BY e.category_id,c.name",
+        `SELECT COALESCE(c.name,'بدون دسته') AS name,SUM(e.amount*e.rate) AS amount,${usdSum("e.amount*e.rate", "COALESCE(e.exchange_rate,CASE WHEN e.currency='USD' THEN e.rate END)")} AS amount_usd FROM expenses e LEFT JOIN expense_categories c ON c.id=e.category_id WHERE e.date BETWEEN ? AND ? GROUP BY e.category_id,c.name`,
       ),
       params,
     ),
@@ -384,11 +402,15 @@ async function daily(tx, a) {
     "SELECT s.date AS day,SUM(si.qty*si.unit_cost_afn) AS value FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.date BETWEEN ? AND ? GROUP BY s.date",
     "SELECT date AS day,SUM(amount*rate) AS value FROM expenses WHERE date BETWEEN ? AND ? GROUP BY date",
     "SELECT date AS day,SUM(amount*rate) AS value FROM salary_payments WHERE date BETWEEN ? AND ? GROUP BY date",
+    `SELECT date AS day,${usdSum("(total-discount)*rate", "COALESCE(exchange_rate,CASE WHEN currency='USD' THEN rate END)")} AS value FROM sales WHERE date BETWEEN ? AND ? GROUP BY date`,
+    `SELECT s.date AS day,${usdSum("si.qty*si.unit_cost_afn", "COALESCE(s.exchange_rate,CASE WHEN s.currency='USD' THEN s.rate END)")} AS value FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.date BETWEEN ? AND ? GROUP BY s.date`,
+    `SELECT date AS day,${usdSum("amount*rate", "COALESCE(exchange_rate,CASE WHEN currency='USD' THEN rate END)")} AS value FROM expenses WHERE date BETWEEN ? AND ? GROUP BY date`,
+    `SELECT date AS day,${usdSum("amount*rate", "COALESCE(exchange_rate,CASE WHEN currency='USD' THEN rate END)")} AS value FROM salary_payments WHERE date BETWEEN ? AND ? GROUP BY date`,
   ];
   const maps = [];
   for (const text of queries)
     maps.push(
-      new Map((await tx.unsafe(reportDates(text), params)).map((r) => [r.day, Number(r.value)])),
+      new Map((await tx.unsafe(reportDates(text), params)).map((r) => [r.day, r.value == null ? null : Number(r.value)])),
     );
   const output = [];
   const days = new Set(maps.flatMap((map) => [...map.keys()]));
@@ -400,6 +422,9 @@ async function daily(tx, a) {
     const revenue = maps[0].get(date) ?? 0;
     output.push({
       day: date,
+      revenue_usd: maps[4].has(date) ? maps[4].get(date) : 0,
+      profit_usd: [4,5].some(i => maps[i].has(date) && maps[i].get(date) == null) ? null : round((maps[4].get(date) ?? 0) - (maps[5].get(date) ?? 0)),
+      expenses_usd: [6,7].some(i => maps[i].has(date) && maps[i].get(date) == null) ? null : round((maps[6].get(date) ?? 0) + (maps[7].get(date) ?? 0)),
       revenue_afn: revenue,
       profit_afn: round(revenue - (maps[1].get(date) ?? 0)),
       expenses_afn: round((maps[2].get(date) ?? 0) + (maps[3].get(date) ?? 0)),
@@ -415,6 +440,21 @@ async function changeMovement(tx, args) {
   await lockProducts(tx, [initial.product_id, ...(data ? [data.product_id] : [])]);
   const [row] = await tx`SELECT * FROM stock_movements WHERE id=${args.id} FOR UPDATE`;
   assert(row && row.product_id === initial.product_id, 409, "حرکت تغییر کرده؛ دوباره تلاش کنید");
+  if (row.ref_type === "transfer" && !data) {
+    assert(args.confirm_transfer === true, 409, "حذف هر دو طرف انتقال را تأیید کنید");
+    assert(row.ref_id, 409, "مرجع انتقال یافت نشد");
+    const pair = await tx`SELECT * FROM stock_movements WHERE ref_type='transfer' AND ref_id=${row.ref_id} ORDER BY id FOR UPDATE`;
+    assert(pair.length === 2 && pair.every(m => m.product_id === row.product_id && m.type === "transfer") &&
+      new Set(pair.map(m => m.location)).size === 2 &&
+      pair.some(m => Number(m.qty) > 0) && pair.some(m => Number(m.qty) < 0) &&
+      round(pair.reduce((sum, m) => sum + Number(m.qty), 0)) === 0,
+      409, "دو طرف انتقال معتبر نیست؛ هیچ حرکتی حذف نشد");
+    await tx`DELETE FROM stock_movements WHERE ref_type='transfer' AND ref_id=${row.ref_id}`;
+    const [stock] = await tx`SELECT warehouse_qty,shop_qty FROM product_stock WHERE product_id=${row.product_id}`;
+    assert(Number(stock.warehouse_qty) >= 0 && Number(stock.shop_qty) >= 0, 400,
+      "اجناس این انتقال مصرف یا فروخته شده است؛ ابتدا حرکت‌های بعدی را اصلاح کنید. هیچ‌یک از دو طرف حذف نشد.");
+    return row.id;
+  }
   assert(
     row.ref_type === "warehouse" && !row.ref_id && ["in", "out", "adjust"].includes(row.type),
     403,
@@ -562,7 +602,7 @@ export async function executeAction(tx, user, action, args) {
   }
   if (action === "supplier_product_history") {
     assert(typeof args.supplier_id === "string", 400, "تأمین‌کننده ضروری است");
-    return tx`SELECT s.id,s.invoice_no,s.invoice_code,s.date,s.currency,s.rate,s.exchange_rate,s.total,s.notes,i.id AS item_id,i.product_id,p.name AS product_name,i.qty,i.unit_price,i.unit_kind,i.pieces FROM sales s JOIN sale_items i ON i.sale_id=s.id JOIN products p ON p.id=i.product_id WHERE s.settlement_supplier_id=${args.supplier_id} ORDER BY s.date DESC,s.created_at DESC,i.id`;
+    return tx`SELECT s.id,s.invoice_no,s.invoice_code,s.date,s.currency,s.rate,s.exchange_rate,s.total,s.notes,COALESCE((SELECT MIN(m.location) FROM stock_movements m WHERE m.ref_type='sale' AND m.ref_id=s.id),'shop') AS location,i.id AS item_id,i.product_id,p.name AS product_name,i.qty,i.unit_price,i.unit_kind,i.pieces FROM sales s JOIN sale_items i ON i.sale_id=s.id JOIN products p ON p.id=i.product_id WHERE s.settlement_supplier_id=${args.supplier_id} ORDER BY s.date DESC,s.created_at DESC,i.id`;
   }
   if (action === "pay_supplier_products") {
     const p = args.payload;
@@ -604,7 +644,7 @@ export async function executeAction(tx, user, action, args) {
         "شناسه درخواست تکراری است",
       );
       const [saved] =
-        await tx`SELECT currency,rate,date,notes FROM sales WHERE id=${existing.settlement_sale_id}`;
+        await tx`SELECT currency,rate,date,notes,COALESCE((SELECT MIN(location) FROM stock_movements WHERE ref_type='sale' AND ref_id=${existing.settlement_sale_id}),'shop') AS location FROM sales WHERE id=${existing.settlement_sale_id}`;
       const savedItems =
         await tx`SELECT product_id,qty,unit_price,unit_kind FROM sale_items WHERE sale_id=${existing.settlement_sale_id}`;
       const signature = (items) =>
@@ -623,6 +663,7 @@ export async function executeAction(tx, user, action, args) {
         saved &&
           Array.isArray(p.items) &&
           saved.currency === p.currency &&
+          saved.location === (p.location ?? "shop") &&
           saved.date === dateValue(p.date) &&
           Number(saved.rate) === (p.currency === "AFN" ? 1 : round(p.rate, 4)) &&
           (saved.notes ?? "") === (p.notes ?? "") &&
@@ -649,17 +690,25 @@ export async function executeAction(tx, user, action, args) {
       400,
       "جزئیات بیش از حد طولانی است",
     );
-    const saleId = await invoice(tx, user, "sale", {
-      items: p.items,
-      currency: p.currency,
-      rate: p.rate,
-      exchange_rate: p.exchange_rate,
-      date: p.date,
-      paid: total,
-      discount: 0,
-      notes: p.notes,
-      customer_id: null,
-    });
+    const saleId = await invoice(
+      tx,
+      user,
+      "sale",
+      {
+        items: p.items,
+        currency: p.currency,
+        rate: p.rate,
+        exchange_rate: p.exchange_rate,
+        date: p.date,
+        paid: total,
+        discount: 0,
+        notes: p.notes,
+        customer_id: null,
+        location: p.location ?? "shop",
+      },
+      undefined,
+      true,
+    );
     await tx`UPDATE sales SET settlement_supplier_id=${supplier.id} WHERE id=${saleId}`;
     const [savedSale] = await tx`SELECT exchange_rate FROM sales WHERE id=${saleId}`;
     await insertRecord(tx, "supplier_payments", {

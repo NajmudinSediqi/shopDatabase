@@ -1,3 +1,4 @@
+import { useCurrencyState } from "@/lib/currency";
 import { savedExchangeRate } from "@/lib/format";
 import { invoiceNumber } from "@/lib/format";
 import { useState, type ReactNode } from "react";
@@ -36,6 +37,7 @@ import {
 import { PaymentDialog } from "./party-page";
 
 type SentLine = {
+  location?: "shop" | "warehouse";
   id: string;
   invoice_no: number;
   invoice_code?: string | null;
@@ -64,6 +66,7 @@ export function SupplierAccountOverview({
   filters?: SupplierAccountFilters;
   onFiltersChange?: (value: SupplierAccountFilters) => void;
 }) {
+  useCurrencyState();
   const { data: me } = useMe();
   const client = useQueryClient();
   const [sending, setSending] = useState(false);
@@ -74,6 +77,7 @@ export function SupplierAccountOverview({
     setEditing({
       id: row.id,
       date: row.date,
+      location: row.location ?? "shop",
       currency: row.currency,
       rate: Number(row.rate),
       exchange_rate: row.exchange_rate ?? null,
@@ -249,6 +253,7 @@ export function SupplierAccountOverview({
                             0,
                           ),
                         row.currency,
+                        savedExchangeRate(row),
                       )}
                     </TableCell>
                     <TableCell>
@@ -263,6 +268,7 @@ export function SupplierAccountOverview({
                             ),
                         ),
                         row.currency,
+                        savedExchangeRate(row),
                       )}
                     </TableCell>
                     <TableCell>{row.notes || "—"}</TableCell>
@@ -337,7 +343,12 @@ export function SupplierAccountOverview({
                     <TableCell>
                       {jDate(row.date)} · #{invoiceNumber(row, "sale")}
                     </TableCell>
-                    <TableCell>{row.product_name}</TableCell>
+                    <TableCell>
+                      {row.product_name}
+                      <span className="block text-xs text-muted-foreground">
+                        {row.location === "warehouse" ? "ارسال از گدام" : "ارسال از دکان"}
+                      </span>
+                    </TableCell>
                     <TableCell>
                       {num(row.qty)} {row.unit_kind === "pack" ? "بسته" : "دانه"} ({num(row.pieces)}{" "}
                       دانه)
@@ -372,7 +383,7 @@ export function SupplierAccountOverview({
                           <ConfirmDelete
                             outline
                             label={`حذف ارسال ${invoiceNumber(row, "sale")}`}
-                            description="تمام اقلام این ارسال حذف می‌شود، اجناس به موجودی دکان برمی‌گردد و بدهی تأمین‌کننده به اندازه ارزش ارسال افزایش می‌یابد."
+                            description="تمام اقلام این ارسال حذف می‌شود، اجناس به محل اصلی ارسال (دکان یا گدام) برمی‌گردد و بدهی تأمین‌کننده به اندازه ارزش ارسال افزایش می‌یابد."
                             onConfirm={() => void remove(row.id)}
                           />
                         </fieldset>

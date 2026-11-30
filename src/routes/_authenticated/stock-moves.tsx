@@ -1,3 +1,4 @@
+import { HistoricalRateNotice } from "@/components/shop/widgets/historical-rate-notice";
 import { DateRangeFilter } from "@/components/shop/widgets/date-range-filter";
 import { brandedTitle } from "@/lib/branding-shared";
 import { Pager, usePaged } from "@/components/shop/widgets/pager";
@@ -59,7 +60,8 @@ import {
 import { SearchableSelect } from "@/components/shop/widgets/searchable-select";
 import { useInvalidate, useProducts } from "@/lib/queries";
 import { useMe, useSettings } from "@/hooks/use-me";
-import { money, num, today, type Currency } from "@/lib/format";
+import { money, moneyTotals, sumAfnInUsd, savedExchangeRate, num, today, type Currency } from "@/lib/format";
+import { useCurrencyState } from "@/lib/currency";
 
 export const Route = createFileRoute("/_authenticated/stock-moves")({
   head: ({ match }) => ({
@@ -99,6 +101,7 @@ const blank = {
 };
 
 function StockMovesPage() {
+  useCurrencyState();
   const { data: me } = useMe();
   const { data: settings } = useSettings();
   const { data: products = [] } = useProducts();
@@ -140,6 +143,8 @@ function StockMovesPage() {
   const outValue = moves
     .filter((m) => m.type === "out")
     .reduce((a, m) => a - Number(m.qty) * Number(m.unit_cost_afn), 0);
+  const inUsd = sumAfnInUsd(moves.filter(m => m.type === "in"), m => Number(m.qty) * Number(m.unit_cost_afn), savedExchangeRate);
+  const outUsd = sumAfnInUsd(moves.filter(m => m.type === "out"), m => -Number(m.qty) * Number(m.unit_cost_afn), savedExchangeRate);
 
   function open(k: Kind) {
     setEditing(null);
@@ -167,7 +172,7 @@ function StockMovesPage() {
         ? await api.from("sales").delete().eq("id", m.ref_id!)
         : m.ref_type === "purchase"
           ? await api.from("purchases").delete().eq("id", m.ref_id!)
-          : await api.mutateBusiness("change_stock_movement", { id: m.id });
+          : await api.mutateBusiness("change_stock_movement", { id: m.id, confirm_transfer: m.ref_type === "transfer" });
     if (result.error) {
       toast.error(errMsg(result.error));
       return;
@@ -296,17 +301,18 @@ function StockMovesPage() {
           </>
         }
       />
+      {me?.can("costs.view") && <HistoricalRateNotice missing={moves.some(m => Number(m.unit_cost_afn) !== 0 && savedExchangeRate(m) == null)} />}
       {me?.can("costs.view") && (
         <div className="mb-6 grid gap-4 sm:grid-cols-2">
           <StatCard
             label="ارزش اجناس واردشده (اخیر)"
-            value={money(inValue, "AFN")}
+            value={moneyTotals(inValue, inUsd)}
             icon={ArrowDownToLine}
             tone="success"
           />
           <StatCard
             label="ارزش اجناس خارج‌شده (اخیر)"
-            value={money(outValue, "AFN")}
+            value={moneyTotals(outValue, outUsd)}
             icon={ArrowUpFromLine}
             tone="danger"
           />
@@ -382,11 +388,11 @@ function StockMovesPage() {
                     <bdi dir="ltr">{num(m.qty)}</bdi>
                   </TableCell>
                   {me?.can("costs.view") && (
-                    <TableCell className="tabular">{money(m.unit_cost_afn, "AFN")}</TableCell>
+                    <TableCell className="tabular">{money(m.unit_cost_afn, "AFN", savedExchangeRate(m))}</TableCell>
                   )}
                   {me?.can("costs.view") && (
                     <TableCell className="font-semibold tabular">
-                      {money(Math.abs(Number(m.qty)) * Number(m.unit_cost_afn), "AFN")}
+                      {money(Math.abs(Number(m.qty)) * Number(m.unit_cost_afn), "AFN", savedExchangeRate(m))}
                     </TableCell>
                   )}
                   <TableCell className="text-muted-foreground">{m.note}</TableCell>
@@ -422,6 +428,10 @@ function StockMovesPage() {
                           </Button>
                           <ConfirmDelete onConfirm={() => removeMovement(m)} />
                         </>
+                      ) : m.ref_type === "transfer" && me?.can("stock.manage") ? (
+                        <ConfirmDelete label="حذف هر دو طرف انتقال"
+                          description={`انتقال «${m.products?.name ?? "جنس"}» به تعداد ${num(Math.abs(Number(m.qty)))} دانه: خروج از ${LOCATION_LABEL[m.qty < 0 ? m.location as Location : m.location === "shop" ? "warehouse" : "shop"]} و ورود مرتبط به محل دیگر، هر دو یک‌جا حذف می‌شوند و موجودی هر دو محل اصلاح می‌شود. اگر اجناس مصرف شده باشد، حذف انجام نمی‌شود.`}
+                          onConfirm={() => removeMovement(m)} />
                       ) : null}
                     </div>
                   </TableCell>
@@ -541,7 +551,7 @@ function StockMovesPage() {
                 )}
                 <div className="col-span-2 rounded-lg bg-muted p-3 text-sm">
                   ارزش کل این ورود:{" "}
-                  <span className="font-bold tabular">{money(priceAfn, "AFN")}</span>
+                  <span className="font-bold tabular">{money(priceAfn, "AFN", Number(f.rate))}</span>
                 </div>
               </>
             )}

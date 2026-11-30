@@ -6,6 +6,8 @@ export type EmployeePayment = {
   period: string | null;
   amount: number;
   currency: Currency;
+  exchange_rate?: number | null;
+  rate?: number;
   payment_type: "salary" | "advance";
   note: string | null;
 };

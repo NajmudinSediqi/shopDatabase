@@ -291,6 +291,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         </SidebarFooter>
       </Sidebar>
       <SidebarInset className="compact min-w-0 overflow-x-clip">
+        {me?.user.user_metadata?.demo_private_shop ? (
+          <div
+            role="status"
+            className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs text-amber-900"
+          >
+            نسخهٔ آزمایشی — اطلاعات این فروشگاه فقط مربوط به حساب شما است. از ثبت اطلاعات واقعی
+            خودداری کنید.
+          </div>
+        ) : null}
         <header className="app-header sticky top-0 z-10 flex h-16 flex-nowrap items-center gap-2 border-b bg-background/95 px-3 py-2 backdrop-blur md:gap-3 md:px-5">
           <SidebarTrigger className="md:hidden" />
           <nav className="hidden min-w-0 items-center gap-1 truncate text-[11px] text-muted-foreground sm:flex md:gap-1.5 md:text-sm">

@@ -28,7 +28,7 @@ function facade(executor) {
   sql.json = (value) => JSON.stringify(value);
   return sql;
 }
-export function connectDatabase(url = process.env.DATABASE_URL) {
+export function connectDatabase(url = process.env.DATABASE_URL, { connectionLimit = 10 } = {}) {
   if (!url) throw Error("DATABASE_URL is required in backend/.env");
   const parsed = new URL(url);
   if (parsed.protocol !== "mysql:") throw Error("DATABASE_URL must use mysql://");
@@ -38,7 +38,7 @@ export function connectDatabase(url = process.env.DATABASE_URL) {
     user: decodeURIComponent(parsed.username),
     password: decodeURIComponent(parsed.password),
     database: parsed.pathname.slice(1) || undefined,
-    connectionLimit: 10,
+    connectionLimit,
     waitForConnections: true,
     charset: "utf8mb4",
     timezone: "Z",

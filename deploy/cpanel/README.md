@@ -1,5 +1,7 @@
 # cPanel deployment
 
+For the separate private visitor demo, use [the demo setup guide](docs/private-shop-demo.md) in the deployment archive (source: `docs/private-shop-demo.md`). Its registry and dedicated shop databases are separate from this single-shop setup. Never enable demo mode on the live shop installation.
+
 The archive is a built application, not a database backup. It requires a cPanel host that supports Node.js 22.12 or later, persistent Node processes, child processes, loopback connections, and MySQL 8.0.16+ or MariaDB 10.4+. Confirm these features with your host. Passenger must run the application outside public_html; only the domain's Passenger entry should be public. Never expose this folder, `.env`, backend files, or node_modules as static files.
 
 1. Create a MySQL database and a dedicated database user in cPanel and grant that user privileges on that database. Note the actual cPanel-prefixed database and user names.

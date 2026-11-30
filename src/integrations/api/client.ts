@@ -131,7 +131,11 @@ class Query<T> implements PromiseLike<Result<T[]>> {
   }
 }
 
-export type User = { id: string; email: string; user_metadata: { full_name?: string } };
+export type User = {
+  id: string;
+  email: string;
+  user_metadata: { full_name?: string; demo_private_shop?: number };
+};
 type AuthEvent = "SIGNED_IN" | "SIGNED_OUT" | "USER_UPDATED";
 const listeners = new Set<(event: AuthEvent) => void>();
 function emit(event: AuthEvent) {
@@ -177,10 +181,20 @@ export const api = {
   rpc<K extends keyof Schema["Functions"]>(name: K, args: Schema["Functions"][K]["Args"]) {
     return apiRequest<Schema["Functions"][K]["Returns"]>(`/actions/${name}`, args);
   },
-  async mutateBusiness(name: "update_sale" | "update_purchase" | "change_stock_movement", args: { id: string; payload?: unknown; values?: unknown; confirm_transfer?: boolean }): Promise<Result<string>> {
+  async mutateBusiness(
+    name: "update_sale" | "update_purchase" | "change_stock_movement",
+    args: { id: string; payload?: unknown; values?: unknown; confirm_transfer?: boolean },
+  ): Promise<Result<string>> {
     const result = await apiRequest<string>(`/actions/${name}`, args);
     if (result.error?.status === 404 && result.error.message === "Unknown action") {
-      return { data: null, error: { status: 404, message: "سرور نسخه قدیمی را اجرا می‌کند. سرور backend را دوباره راه‌اندازی کنید (برای توسعه: npm run backend:dev)." } };
+      return {
+        data: null,
+        error: {
+          status: 404,
+          message:
+            "سرور نسخه قدیمی را اجرا می‌کند. سرور backend را دوباره راه‌اندازی کنید (برای توسعه: npm run backend:dev).",
+        },
+      };
     }
     return result;
   },

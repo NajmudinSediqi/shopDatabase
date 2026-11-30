@@ -63,17 +63,19 @@ async function createAccount(tx, email, metadata, passwordHash = null) {
   });
   return row;
 }
-export async function register(sql, data, allowSignup) {
+export async function register(sql, data, allowSignup, { privateShop = false } = {}) {
   const email = normalizeEmail(data.email),
     password = await hashPassword(data.password);
   return sql.begin(async (tx) => {
     await lockIdentity(tx);
     const [{ count }] = await tx`SELECT COUNT(*) AS count FROM auth_users`;
+    assert(!privateShop || Number(count) === 0, 409, "This private demo shop already has an owner");
     assert(Number(count) === 0 || allowSignup, 403, "ثبت‌نام بسته است؛ از مدیر دعوت‌نامه بخواهید");
     const row = await createAccount(
       tx,
       email,
       {
+        ...(privateShop ? { demo_private_shop: 1 } : {}),
         full_name: String(data.fullName ?? "")
           .trim()
           .slice(0, 100),

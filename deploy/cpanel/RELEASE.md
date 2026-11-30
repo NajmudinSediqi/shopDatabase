@@ -1,4 +1,6 @@
-# Deployment release — 2026-11-29
+# Deployment release — 2026-11-30
+
+This demo branch adds optional private-shop isolation. Enable it only in a separate demo application using `docs/private-shop-demo.md` and `deploy/demo/.env.example`. Each visitor needs one pre-created database with its own restricted account, plus a separate registry database. Demo preparation is a new, deliberate setup step for those NEW databases; do not run it on the live shop. Without `DEMO_PRIVATE_SHOPS=true`, existing single-shop behavior is preserved.
 
 Warehouse/shop transfers can be deleted after explicit confirmation. Both linked stock movements are removed in one transaction; deletion is rejected if it would leave negative stock. Invoice-generated stock movements remain protected.
 

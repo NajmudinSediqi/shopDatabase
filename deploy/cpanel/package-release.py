@@ -18,6 +18,9 @@ for name in ['app.cjs', 'launcher.cjs', 'managed-service.cjs', 'app-workers.cjs'
     files[name] = root / 'deploy/cpanel' / name
 files['backend/ai-assistant-instructions.md'] = root / 'backend/ai-assistant-instructions.md'
 files['docs/process-lifecycle-ci.md'] = root / 'docs/process-lifecycle-ci.md'
+files['backend/demo-registry.sql'] = root / 'backend/demo-registry.sql'
+files['docs/private-shop-demo.md'] = root / 'docs/private-shop-demo.md'
+files['deploy/demo/.env.example'] = root / 'deploy/demo/.env.example'
 
 # Compare privately against sensitive values in local env files, never print values.
 secrets = []

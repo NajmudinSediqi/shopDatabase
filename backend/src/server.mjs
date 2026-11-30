@@ -231,6 +231,10 @@ export function createApiServer({
   });
 }
 export async function startServer() {
+  if (process.env.DEMO_PRIVATE_SHOPS === "true") {
+    const { startPrivateDemo } = await import("./private-demo.mjs");
+    return startPrivateDemo();
+  }
   const sql = connectDatabase();
   const columns = await loadColumns(sql);
   assert(

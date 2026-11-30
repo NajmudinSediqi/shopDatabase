@@ -9,6 +9,11 @@ try {
   if (error.code !== "ENOENT") throw error;
 }
 process.env.NODE_ENV = "production";
-if (!process.env.DATABASE_URL || !process.env.APP_ORIGIN)
+if (
+  !(process.env.DEMO_PRIVATE_SHOPS === "true"
+    ? process.env.DEMO_REGISTRY_DATABASE_URL && process.env.DEMO_SHOPS_JSON
+    : process.env.DATABASE_URL) ||
+  !process.env.APP_ORIGIN
+)
   throw Error("Set DATABASE_URL and APP_ORIGIN");
 startLauncher({ root: __dirname, spawnService: spawnWorkerService });

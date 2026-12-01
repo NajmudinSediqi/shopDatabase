@@ -1,5 +1,7 @@
 # Isolated Linux process verification
 
+Latest verification: [Ubuntu / Node 24 run 46592157495](https://github.com/NajmudinSediqi/shopDatabase/actions/runs/46592157495), revision `65c5d53`, passed all **13** tests on 2026-12-01. This includes the proxy-disconnect regression. In all five SIGKILL cycles both child processes exited and both ports closed in 5–30 ms, within the 5,000 ms deadline. The stable release uses the identical launcher, bootstrap and fixture sources. Production was not accessed.
+
 The manual GitHub Actions workflow is `.github/workflows/process-lifecycle.yml`.
 It uses Ubuntu 24.04 and Node.js 24, with a read-only repository token and no
 production secrets, database, package installation, build or deployment step.
@@ -15,7 +17,8 @@ The job runs:
 ```sh
 node --test --test-concurrency=1 --test-timeout=60000 --test-reporter=tap \
   backend/test/cpanel-launcher.test.mjs \
-  backend/test/cpanel-parent-loss.test.mjs
+  backend/test/cpanel-parent-loss.test.mjs \
+  backend/test/proxy-disconnect.test.mjs
 ```
 
 The managed-parent SIGKILL case verifies both named child PIDs and their closed

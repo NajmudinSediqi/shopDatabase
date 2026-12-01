@@ -1,0 +1,1 @@
+{"id": "/", "name": "مدیریت فروشگاه نور", "short_name": "فروشگاه نور", "lang": "fa-AF", "dir": "rtl", "start_url": "/dashboard", "scope": "/", "display": "standalone", "background_color": "#ffffff", "theme_color": "#001a5d", "icons": [{"src": "/branding/noor-logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]}

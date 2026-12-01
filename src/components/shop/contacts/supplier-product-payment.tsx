@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useFormDraft } from "@/lib/offline/use-form-draft";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -96,6 +97,9 @@ export function SupplierProductPayment({
         }))
       : [newLine()],
   );
+  const draft = useFormDraft(`supplier-products:${supplier.id}`, !editing,
+    { date, currency, rate, location, notes, lines, requestId: requestId.current },
+    d => { setDate(d.date); setCurrency(d.currency); setRate(d.rate); setLocation(d.location); setNotes(d.notes); setLines(d.lines); requestId.current = d.requestId; });
   const total =
     Math.round(
       lines.reduce(
@@ -174,6 +178,7 @@ export function SupplierProductPayment({
     setLines((rows) => rows.map((row) => (row.key === key ? { ...row, ...change } : row)));
   }
   async function save() {
+    if (!draft.ready) return;
     if (pending.current) return;
     const problem = validationMessage();
     setSubmitError(problem);
@@ -207,7 +212,9 @@ export function SupplierProductPayment({
           },
         },
       );
+      if (result.error?.pending) { toast.info(result.error.message); await draft.clear(); onClose(); return; }
       if (result.error) throw new Error(result.error.message);
+      await draft.clear();
       await invalidateInvoiceQueries(client);
       await client.invalidateQueries({ queryKey: ["supplier-product-history", supplier.id] });
       toast.success("اجناس ارسال و از بدهی تأمین‌کننده کم شد");

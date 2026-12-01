@@ -5,6 +5,7 @@ import { Pager, usePaged } from "@/components/shop/widgets/pager";
 import { Pencil, Package } from "lucide-react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { useFormDraft } from "@/lib/offline/use-form-draft";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -111,6 +112,7 @@ function StockMovesPage() {
   const [editing, setEditing] = useState<(typeof moves)[number] | null>(null);
   const [saving, setSaving] = useState(false);
   const [f, setF] = useState(blank);
+  const draft = useFormDraft(`stock:${mode ?? "closed"}`, !!mode && !editing, f, setF);
   const [filter, setFilter] = useState<"all" | Kind>("all");
   const [q, setQ] = useState("");
   const [from, setFrom] = useState("");
@@ -182,6 +184,7 @@ function StockMovesPage() {
   }
 
   async function save() {
+    if (!draft.ready) return;
     const p = products.find((x) => x.id === f.product_id);
     const entered = Number(f.qty);
     if (!f.product_id || !entered || !p) {
@@ -203,11 +206,13 @@ function StockMovesPage() {
         _from: f.location,
         _date: f.date,
         _note: f.note || `انتقال از ${LOCATION_LABEL[f.location]}`,
-      });
+      }, { intent: draft.intent });
+      if (error?.pending) { toast.info(error.message); await draft.clear(); setMode(null); return; }
       if (error) {
         toast.error(errMsg(error));
         return;
       }
+      await draft.clear();
       toast.success("انتقال ثبت شد");
       setMode(null);
       inv("warehouse", "products");
@@ -257,12 +262,14 @@ function StockMovesPage() {
     };
     const { error } = editing
       ? await api.mutateBusiness("change_stock_movement", { id: editing.id, values })
-      : await api.from("stock_movements").insert(values);
+      : await api.from("stock_movements").insert(values, { intent: draft.intent });
     setSaving(false);
+    if (error?.pending) { toast.info(error.message); await draft.clear(); setMode(null); return; }
     if (error) {
       toast.error(errMsg(error));
       return;
     }
+    await draft.clear();
     toast.success("در انبار ثبت شد");
     setMode(null);
     inv("warehouse", "products");

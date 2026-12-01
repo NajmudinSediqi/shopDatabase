@@ -5,6 +5,7 @@ import { brandedTitle } from "@/lib/branding-shared";
 import { Pager, usePaged } from "@/components/shop/widgets/pager";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { useFormDraft } from "@/lib/offline/use-form-draft";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plus, Pencil, Wallet, History } from "lucide-react";
@@ -100,6 +101,7 @@ export function EmployeesList({ onHistory }: { onHistory: (id: string) => void }
   const canPay = me?.can("payroll.manage") ?? false;
   const [savingPay, setSavingPay] = useState(false);
   const [form, setForm] = useState<Emp | null>(null);
+  const formDraft = useFormDraft("new-employee", !!form && !form.id, form, setForm);
   const [pay, setPay] = useState<{
     id: string;
     name: string;
@@ -113,6 +115,7 @@ export function EmployeesList({ onHistory }: { onHistory: (id: string) => void }
     exchange_rate: string;
   } | null>(null);
 
+  const payDraft = useFormDraft(`salary:${pay?.id ?? "closed"}`, !!pay, pay, setPay);
   const { data: emps = [] } = useQuery({
     queryKey: ["employees"],
     queryFn: async () =>
@@ -177,6 +180,7 @@ export function EmployeesList({ onHistory }: { onHistory: (id: string) => void }
   }
 
   async function save() {
+    if (!formDraft.ready) return;
     if (!form?.name) {
       toast.error("نام ضروری است");
       return;
@@ -191,16 +195,19 @@ export function EmployeesList({ onHistory }: { onHistory: (id: string) => void }
     };
     const { error } = form.id
       ? await api.from("employees").update(row).eq("id", form.id)
-      : await api.from("employees").insert(row);
+      : await api.from("employees").insert(row, { intent: formDraft.intent });
+    if (error?.pending) { toast.info(error.message); await formDraft.clear(); setForm(null); return; }
     if (error) {
       toast.error(errMsg(error));
       return;
     }
+    await formDraft.clear();
     setForm(null);
     inv("employees");
   }
 
   async function savePay() {
+    if (!payDraft.ready) return;
     if (!pay || savingPay || !canPay || history.isFetching || history.isError) return;
     if (!Number.isFinite(newAmount) || newAmount <= 0) {
       toast.error("مبلغ را وارد کنید");
@@ -221,13 +228,15 @@ export function EmployeesList({ onHistory }: { onHistory: (id: string) => void }
       date: pay.date,
       period: pay.period || null,
       note: pay.note || null,
-    });
+    }, { intent: payDraft.intent });
     setSavingPay(false);
+    if (error?.pending) { toast.info(error.message); await payDraft.clear(); setPay(null); return; }
     if (error) {
       toast.error(errMsg(error));
       void history.refetch();
       return;
     }
+    await payDraft.clear();
     toast.success(pay.payment_type === "advance" ? "پرداخت میان‌ماه ثبت شد" : "معاش پرداخت شد");
     setPay(null);
     inv("salary_payments");

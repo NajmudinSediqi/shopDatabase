@@ -15,6 +15,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { api } from "@/integrations/api/client";
 import { brandingQuery, BrandingRefresh } from "@/hooks/use-branding";
 import { DEFAULT_BRANDING, faviconUrl } from "@/lib/branding-shared";
+import { OfflineCenter } from "@/components/shop/offline-center";
 
 function NotFoundComponent() {
   return (
@@ -115,6 +116,8 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="fa" dir="rtl">
       <head>
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <meta name="theme-color" content="#001a5d" />
         <HeadContent />
       </head>
       <body>
@@ -142,6 +145,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrandingRefresh />
+      <OfflineCenter />
       <Outlet />
       <Toaster position="top-center" richColors dir="rtl" />
     </QueryClientProvider>

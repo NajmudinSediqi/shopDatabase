@@ -144,7 +144,7 @@ export async function createPrivateDemo({ registry, shops, config, clock = Date.
       await registry`INSERT IGNORE INTO demo_shops(id) VALUES (${shop.id})`;
     }
     assert(
-      columns.products && columns.stock_movements?.has("exchange_rate"),
+      columns.products && columns.stock_movements?.has("exchange_rate") && columns.request_receipts,
       500,
       "Migrate each empty demo shop before starting",
     );
@@ -181,7 +181,7 @@ export async function createPrivateDemo({ registry, shops, config, clock = Date.
       const path = new URL(req.url, "http://localhost").pathname;
       if (req.method === "GET" && path === "/api/health") {
         await registry`SELECT 1`;
-        send(200, { status: "ok", demo: true });
+        send(200, { status: "ok", demo: true, reliableSubmissions: true });
         return;
       }
       if (req.method === "POST")

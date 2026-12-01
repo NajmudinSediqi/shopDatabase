@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useFormDraft } from "@/lib/offline/use-form-draft";
 import { Pencil, Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/integrations/api/client";
@@ -31,12 +32,14 @@ export function CategoriesDialog({
   const { data: categories = [], error: loadError } = useCategories();
   const invalidate = useInvalidate();
   const [form, setForm] = useState<CategoryForm>(empty);
+  const draft = useFormDraft("new-category", open && !form.id, form, setForm);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const busy = saving || uploading;
   const custom = form.icon?.startsWith("data:");
 
   async function save() {
+    if (!draft.ready) return;
     if (busy) return;
     if (!form.name.trim()) {
       toast.error("نام دسته ضروری است");
@@ -47,9 +50,11 @@ export function CategoriesDialog({
       const values = { name: form.name.trim(), icon: form.icon };
       const { error } = form.id
         ? await api.from("categories").update(values).eq("id", form.id)
-        : await api.from("categories").insert(values);
+        : await api.from("categories").insert(values, { intent: draft.intent });
+      if (error?.pending) { toast.info(error.message); await draft.clear(); setForm(empty); return; }
       if (error) throw error;
       invalidate("categories", "products");
+      await draft.clear();
       setForm(empty);
       toast.success("دسته ذخیره شد");
     } catch (error) {

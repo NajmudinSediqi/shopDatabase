@@ -46,7 +46,7 @@ it("offers exactly eight named card icons and saves the chosen icon with its cat
   );
   fireEvent.click(screen.getByRole("button", { name: "افزودن دسته" }));
   await waitFor(() =>
-    expect(mocks.insert).toHaveBeenCalledWith({ name: "ماشین اصلاح", icon: "trimmer" }),
+    expect(mocks.insert).toHaveBeenCalledWith({ name: "ماشین اصلاح", icon: "trimmer" }, expect.objectContaining({ intent: expect.any(String) })),
   );
   await waitFor(() => expect(mocks.invalidate).toHaveBeenCalledWith("categories", "products"));
 });
@@ -85,7 +85,7 @@ it("uploads a raster icon and reports invalid file types without replacing the s
     expect(mocks.insert).toHaveBeenCalledWith({
       name: "دسته دلخواه",
       icon: expect.stringMatching(/^data:image\/png;base64,/),
-    }),
+      }, expect.objectContaining({ intent: expect.any(String) })),
   );
   await expect(
     readCategoryIcon(new File(["<svg/>"], "bad.svg", { type: "image/svg+xml" })),

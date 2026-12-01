@@ -785,6 +785,18 @@ export async function queryData(sql, columns, user, request) {
     return result;
   });
 }
+export function authorizeReliable(user, path, data) {
+  if (path === "/api/data/query") {
+    allow(user, data.table, data.operation);
+    if (data.table === "expenses") for (const row of Array.isArray(data.values) ? data.values : [data.values])
+      requirePermission(user, row?.expense_type === "withdrawal" ? "withdrawals.manage" : "expenses.manage");
+    return;
+  }
+  const action = path.slice("/api/actions/".length);
+  requirePermission(user, actionPermissions[action]);
+  if (action === "create_purchase_product") requirePermission(user, "purchases.create");
+  if (action === "pay_supplier_products") requirePermission(user, "sales.create");
+}
 export const actionPermissions = Object.freeze({
   sales_lines: "sales.list.view",
   purchase_lines: "purchases.list.view",

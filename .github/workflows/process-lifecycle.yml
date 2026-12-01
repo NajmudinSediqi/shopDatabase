@@ -38,6 +38,7 @@ jobs:
           node --test --test-concurrency=1 --test-timeout=60000 --test-reporter=tap \
             backend/test/cpanel-launcher.test.mjs \
             backend/test/cpanel-parent-loss.test.mjs \
+            backend/test/proxy-disconnect.test.mjs \
             | tee test-results/process-lifecycle.tap
 
       - name: Record actual result

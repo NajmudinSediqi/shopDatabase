@@ -8,6 +8,7 @@ import { Pager, usePaged } from "@/components/shop/widgets/pager";
 import { Package } from "lucide-react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { useFormDraft } from "@/lib/offline/use-form-draft";
 import { toast } from "sonner";
 import { Plus, Pencil, Tags } from "lucide-react";
 import { api } from "@/integrations/api/client";
@@ -94,6 +95,7 @@ function ProductsPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [form, setForm] = useState<Form | null>(null);
+  const draft = useFormDraft("new-product", !!form && !form.id, form, setForm);
   const [catOpen, setCatOpen] = useState(false);
 
   const list = products.filter(
@@ -104,6 +106,7 @@ function ProductsPage() {
   );
 
   async function save() {
+    if (!draft.ready) return;
     if (!form || !form.name) {
       toast.error("نام محصول ضروری است");
       return;
@@ -121,11 +124,13 @@ function ProductsPage() {
     };
     const { error } = form.id
       ? await api.from("products").update(row).eq("id", form.id)
-      : await api.from("products").insert(row);
+      : await api.from("products").insert(row, { intent: draft.intent });
+    if (error?.pending) { toast.info(error.message); await draft.clear(); setForm(null); return; }
     if (error) {
       toast.error(errMsg(error));
       return;
     }
+    await draft.clear();
     toast.success("ذخیره شد");
     setForm(null);
     inv("products");

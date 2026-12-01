@@ -19,7 +19,8 @@
     "backend:migrate": "npm run migrate --workspace=backend",
     "test:backend": "npm run test --workspace=backend",
     "backend:setup": "npm run setup --workspace=backend",
-    "backend:check": "npm run check --workspace=backend"
+    "backend:check": "npm run check --workspace=backend",
+    "postbuild": "node scripts/build-offline.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"
@@ -62,6 +63,8 @@
     "cmdk": "^1.1.1",
     "date-fns": "^4.1.0",
     "dayjs": "^1.11.23",
+    "dexie": "^4.4.7",
+    "dexie-react-hooks": "^4.4.0",
     "embla-carousel-react": "^8.6.0",
     "input-otp": "^1.4.2",
     "jalaliday": "^3.1.1",
@@ -82,6 +85,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",
+    "@playwright/test": "^1.65.1",
     "@testing-library/jest-dom": "^6.6.0",
     "@testing-library/react": "^16.0.0",
     "@types/node": "^22.16.5",
@@ -93,6 +97,7 @@
     "eslint-plugin-prettier": "^5.2.6",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
+    "fake-indexeddb": "^6.2.8",
     "globals": "^15.15.0",
     "jsdom": "^20.0.3",
     "nitro": "3.0.260603-beta",

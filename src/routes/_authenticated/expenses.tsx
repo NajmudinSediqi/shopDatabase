@@ -5,6 +5,7 @@ import { Pager } from "@/components/shop/widgets/pager";
 import { DateRangeFilter } from "@/components/shop/widgets/date-range-filter";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { useFormDraft } from "@/lib/offline/use-form-draft";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plus, Receipt, CalendarDays, Tags } from "lucide-react";
@@ -124,6 +125,7 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
     description: "",
   });
   const [f, setF] = useState(freshForm);
+  const draft = useFormDraft(`expenses:${type}`, open, f, setF);
 
   const { data: cats = [] } = useQuery({
     queryKey: ["expense_categories"],
@@ -200,6 +202,7 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
   }
 
   async function save() {
+    if (!draft.ready) return;
     if (saving || !canManage) return;
     if (f.currency === "USD" && !(Number(settings?.usd_to_afn) > 0)) {
       toast.error("نرخ ارز هنوز آماده نیست؛ کمی بعد دوباره تلاش کنید");
@@ -224,13 +227,15 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
       exchange_rate: Number(f.exchange_rate),
       date: f.date,
       description: f.description || null,
-    });
+    }, { intent: draft.intent });
     setSaving(false);
+    if (error?.pending) { toast.info(error.message); await draft.clear(); setOpen(false); setF(freshForm()); return; }
     if (error) {
       toast.error(errMsg(error));
       return;
     }
     toast.success(f.expense_type === "withdrawal" ? "برداشت ثبت شد" : "مصرف ثبت شد");
+    await draft.clear();
     setOpen(false);
     setF(freshForm());
     inv("expenses", "report-summary", "report-daily");

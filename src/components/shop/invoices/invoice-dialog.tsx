@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useFormDraft } from "@/lib/offline/use-form-draft";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plus, Trash2, Loader2 } from "lucide-react";
@@ -195,6 +196,9 @@ export function InvoiceDialog({
     loadError,
   ]);
 
+  const draft = useFormDraft(`invoice:${kind}`, open && !editId && initializedFor === formKey,
+    { party, walkInName, walkInAddress, date, currency, rate, lines, discount, paid, notes, location },
+    d => { setParty(d.party); setWalkInName(d.walkInName); setWalkInAddress(d.walkInAddress); setDate(d.date); setCurrency(d.currency); setRate(d.rate); setLines(d.lines); setDiscount(d.discount); setPaid(d.paid); setNotes(d.notes); setLocation(d.location); });
   const total = lines.reduce((a, l) => a + Number(l.qty || 0) * Number(l.unit_price || 0), 0);
   const net = total - (kind === "sale" ? Number(discount || 0) : 0);
   const linkedPaid = editId ? (existing?.linkedPaid ?? 0) : 0;
@@ -246,6 +250,7 @@ export function InvoiceDialog({
   }
 
   async function save() {
+    if (!draft.ready) return;
     if (saving || !canSave || (editId && !ready)) return;
     const items = lines.filter((l) => l.product_id || l.unit_price !== "");
     if (!items.length) {
@@ -333,13 +338,15 @@ export function InvoiceDialog({
           payload,
         })
       : kind === "sale"
-        ? await api.rpc("create_sale", { payload })
-        : await api.rpc("create_purchase", { payload });
+        ? await api.rpc("create_sale", { payload }, { intent: draft.intent })
+        : await api.rpc("create_purchase", { payload }, { intent: draft.intent });
     setSaving(false);
+    if (error?.pending) { toast.info(error.message); await draft.clear(); onOpenChange(false); return; }
     if (error) {
       toast.error(errMsg(error));
       return;
     }
+    await draft.clear();
     toast.success("فاکتور ثبت شد");
     onOpenChange(false);
     await onSaved();

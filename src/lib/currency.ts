@@ -5,12 +5,16 @@ export type DisplayCurrency = "original" | "AFN" | "USD";
 
 type State = { display: DisplayCurrency; rate: number };
 let state: State = { display: "original", rate: 70 };
+let verifiedRate = false;
+export function hasCurrencyRateSnapshot() { return verifiedRate; }
+export function resetCurrencyRateSnapshot() { verifiedRate = false; }
 const subs = new Set<() => void>();
 
 export function getCurrencyState() {
   return state;
 }
 export function setCurrencyState(patch: Partial<State>) {
+  if (patch.rate != null && Number.isFinite(patch.rate) && patch.rate > 0) verifiedRate = true;
   const next = { ...state, ...patch };
   if (next.display === state.display && next.rate === state.rate) return;
   state = next;

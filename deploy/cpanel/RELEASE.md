@@ -1,8 +1,11 @@
-# Deployment release — 2026-11-29
+# Deployment release — 2026-12-01
+
+This release adds device-local drafts, persistent queued creation requests, offline app loading and transactional duplicate protection. **Apply the additive migration `0021_request_receipts.sql` before enabling these clients. Do not reset or seed an existing database.** See `docs/reliable-saving.md` for scope, tests, deployment and rollback. A queued record is shown as pending until the server confirms it.
+
 
 Warehouse/shop transfers can be deleted after explicit confirmation. Both linked stock movements are removed in one transaction; deletion is rejected if it would leave negative stock. Invoice-generated stock movements remain protected.
 
-Display-currency preferences now apply to inventory, stock movements, reports and account totals using saved historical exchange rates. Inventory USD cost is weighted from inbound stock records. Remaining debts use their invoice rates; excess credits use their payment rates. Legacy records without a saved rate remain in their original currency rather than using today's rate. No new database migration is required.
+Display-currency preferences now apply to inventory, stock movements, reports and account totals using saved historical exchange rates. Inventory USD cost is weighted from inbound stock records. Remaining debts use their invoice rates; excess credits use their payment rates. Legacy records without a saved rate remain in their original currency rather than using today's rate. Those historical-currency changes use existing columns; the reliable-saving feature above DOES require migration 0021.
 
 This release reduces repeated browser requests and includes bounded child-process cleanup.
 
@@ -22,10 +25,10 @@ The old access poll alone requested session, roles and profile every 15 seconds:
 
 1. Back up your current application files and database. Keep the existing private root `.env` and production `node_modules`.
 2. Extract this archive into the existing private application root `noordb.com`. Ensure hidden `.output` is extracted. It contains no real `.env`, database dump, uploads or development dependencies. Do not copy `.env.example` over your existing `.env`.
-3. This archive includes current backend source and the unchanged migration files for completeness. No new migration is required for this release if the existing installation is already current. Do not reset or seed your production database.
+3. Run `npm run migrate` from this extracted deployment root using its existing production `.env`. This applies only missing migrations, including additive `0021_request_receipts.sql`; it preserves existing records. Back up first. Do not run setup, reset or seed.
 4. Keep cPanel Node.js 24, production mode, Application root `noordb.com`, URL `noordb.com`, startup **app.cjs**. Install dependencies with cPanel's npm install action or `npm install --omit=dev` only if needed. Restart once through cPanel.
-5. Verify `/auth`, `/api/health`, login, navigation, saving an invoice and settings. Reload the browser to load the new assets. During an idle visible page, the previous 15-second session/role/settings request bursts should disappear. First visits, changed filters, saving data, stale focus refreshes and five-minute access checks still legitimately request data.
+5. Verify `/auth`, `/api/health` (including `reliableSubmissions: true`), login, navigation, saving an invoice and settings. Reload the browser to load the new assets. During an idle visible page, the previous 15-second session/role/settings request bursts should disappear. First visits, changed filters, saving data, stale focus refreshes and five-minute access checks still legitimately request data.
 
 The worker-thread entry is optional and is not the default for this release. Its Namecheap staging requirements, SIGKILL limitations of the child launcher, and targeted process checks are documented in README.md.
 
-Rollback: restore the previous application files including their matching `.output`, preserve `.env` and the database, keep startup `app.cjs`, and restart through cPanel.
+Rollback: export any pending browser submissions first; keep the receipt table and IndexedDB data. Older versions cannot synchronize these queues. Restore the previous application files including their matching `.output`, preserve `.env` and the database, keep startup `app.cjs`, and restart through cPanel.

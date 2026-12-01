@@ -197,6 +197,7 @@ it("saves optional walk-in details on a cash sale", async () => {
           walk_in_address: "کابل",
         }),
       }),
+      expect.objectContaining({ intent: expect.any(String) }),
     ),
   );
   cleanup();

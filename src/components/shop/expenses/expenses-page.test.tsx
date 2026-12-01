@@ -274,6 +274,7 @@ it("opens independent forms and requires a person when saving a withdrawal", asy
         rate: 1,
         category_id: null,
       }),
+        expect.objectContaining({ intent: expect.any(String) }),
     ),
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -285,6 +286,7 @@ it("opens independent forms and requires a person when saving a withdrawal", asy
   await waitFor(() =>
     expect(mocks.insert).toHaveBeenLastCalledWith(
       expect.objectContaining({ expense_type: "expense", amount: 700 }),
+      expect.objectContaining({ intent: expect.any(String) }),
     ),
   );
   client.clear();

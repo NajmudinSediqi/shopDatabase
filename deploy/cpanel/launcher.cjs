@@ -2,6 +2,7 @@ const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
+const { readFile } = require("node:fs/promises");
 
 function spawnManagedService(name, entry, env, root) {
   return spawn(process.execPath, [path.join(__dirname, "managed-service.cjs"), entry], {
@@ -186,10 +187,29 @@ function startLauncher({
       ]);
       if (stopping) return;
       server = http.createServer((req, res) => {
+        const publicFiles = { "/sw.js": "application/javascript", "/offline-assets.json": "application/json", "/_shell.html": "text/html; charset=utf-8" };
+        const pathname = (req.url || "/").split("?")[0];
+        if (req.method === "GET" && publicFiles[pathname]) {
+          res.on("error", () => res.destroy());
+          void readFile(path.join(root, ".output/public", pathname.slice(1))).then(bytes => {
+            if (res.destroyed || res.writableEnded) return;
+            res.writeHead(200, { "Content-Type": publicFiles[pathname], "Content-Length": bytes.length,
+              "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "Service-Worker-Allowed": "/" });
+            res.end(bytes);
+          }).catch(() => { if (!res.destroyed && !res.writableEnded) { res.writeHead(404); res.end(); } });
+          return;
+        }
         const target =
           req.url === "/api" || req.url.startsWith("/api/") || req.url.startsWith("/api?")
             ? apiPort
             : webPort;
+        let incoming;
+        const fail = () => {
+          incoming?.unpipe(res);
+          if (res.destroyed || res.writableEnded) return;
+          if (res.headersSent) res.destroy();
+          else { res.writeHead(503, { "Content-Type": "text/plain" }); res.end("Service unavailable"); }
+        };
         const upstream = http.request(
           {
             hostname: "127.0.0.1",
@@ -199,15 +219,20 @@ function startLauncher({
             headers: req.headers,
           },
           (response) => {
+            incoming = response;
+            if (res.destroyed || res.writableEnded) { response.destroy(); return; }
+            response.on("error", fail);
+            response.on("aborted", fail);
             res.writeHead(response.statusCode, response.headers);
             response.pipe(res);
           },
         );
-        upstream.on("error", () => {
-          if (!res.headersSent) res.writeHead(503, { "Content-Type": "text/plain" });
-          res.end("Service unavailable");
-        });
-        res.on("close", () => upstream.destroy());
+        upstream.on("error", fail);
+        const disconnect = () => { incoming?.unpipe(res); incoming?.destroy(); upstream.destroy(); };
+        res.on("error", disconnect);
+        res.on("close", disconnect);
+        req.on("aborted", () => { disconnect(); res.destroy(); });
+        req.on("error", () => { disconnect(); fail(); });
         req.pipe(upstream);
       });
       server.on("connection", (socket) => {

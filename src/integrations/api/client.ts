@@ -1,4 +1,6 @@
 import type { Database } from "./types";
+import { offlineDb, ownerId, setOfflineUser, stableJson } from "@/lib/offline/database";
+import { isQueuedMutation, isRead, reliableRequest } from "@/lib/offline/transport";
 
 type Schema = Database["public"];
 type Resources = Schema["Tables"] & Schema["Views"];
@@ -27,28 +29,51 @@ type Joined = {
   expenses: { expense_categories: Row<"expense_categories"> | null };
 };
 type QueryRow<K extends Resource> = Row<K> & (K extends keyof Joined ? Joined[K] : object);
-export type ApiError = { message: string; status?: number };
+export type ApiError = { message: string; status?: number; pending?: boolean; submissionId?: string };
 export type Result<T> = { data: T; error: null } | { data: null; error: ApiError };
 
-export async function apiRequest<T>(path: string, body?: unknown): Promise<Result<T>> {
+export async function rawApiRequest<T>(path: string, body?: unknown, submissionId?: string, expectedOwner = ownerId()): Promise<Result<T>> {
   try {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) throw Error("Offline");
     const response = await fetch(`/api${path}`, {
       method: body === undefined ? "GET" : "POST",
       credentials: "same-origin",
+      signal: AbortSignal.timeout(submissionId ? 25000 : 8000),
       ...(body === undefined
         ? {}
-        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+        : { headers: { "Content-Type": "application/json", ...(submissionId ? { "X-Submission-Id": submissionId } : {}), ...(expectedOwner ? { "X-Submission-Owner": expectedOwner } : {}) }, body: JSON.stringify(body) }),
     });
     const result = (await response.json()) as Result<T>;
+    const actualOwner = response.headers?.get("X-Authenticated-User");
+    if (actualOwner && expectedOwner && actualOwner !== expectedOwner) return { data: null, error: { status: 401, message: "حساب تغییر کرده است؛ صفحه را دوباره باز کنید" } };
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("noor-network-available"));
     if (!response.ok)
       return {
         data: null,
         error: result.error ?? { message: "درخواست ناموفق بود", status: response.status },
       };
+    if (!result || typeof result !== "object" || !("data" in result)) throw Error("Invalid API response");
     return result;
   } catch {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("noor-network-unavailable"));
     return { data: null, error: { message: "ارتباط با سرور ممکن نشد" } };
   }
+}
+
+export async function apiRequest<T>(path: string, body?: unknown, options?: { intent?: string }): Promise<Result<T>> {
+  const owner = ownerId();
+  if (owner && typeof indexedDB !== "undefined" && isQueuedMutation(path, body))
+    return await reliableRequest(path, body, rawApiRequest, options?.intent) as Result<T>;
+  const result = await rawApiRequest<T>(path, body);
+  if (owner && typeof indexedDB !== "undefined" && isRead(path, body)) {
+    const key = `${owner}:${stableJson({ path, body })}`;
+    if (!result.error) await offlineDb.reads.put({ key, owner, data: result.data, savedAt: Date.now() }).catch(() => {});
+    else if ((!result.error.status || [408, 429, 500, 502, 503, 504].includes(result.error.status)) && ownerId() === owner) {
+      const cached = await offlineDb.reads.get(key).catch(() => undefined);
+      if (cached) return { data: cached.data as T, error: null };
+    }
+  }
+  return result;
 }
 
 type Filter = { column: string; op: string; value: unknown };
@@ -62,6 +87,8 @@ class Query<T> implements PromiseLike<Result<T[]>> {
     limit: number;
     values?: unknown;
   };
+  private intent?: string;
+  withIntent(intent: string) { this.intent = intent; return this; }
   constructor(table: Resource) {
     this.request = {
       table,
@@ -76,7 +103,8 @@ class Query<T> implements PromiseLike<Result<T[]>> {
     this.request.selection = selection;
     return this;
   }
-  insert(values: unknown) {
+  insert(values: unknown, options?: { intent?: string }) {
+    if (options?.intent) this.intent = options.intent;
     this.request.operation = "insert";
     this.request.values = values;
     return this;
@@ -118,16 +146,16 @@ class Query<T> implements PromiseLike<Result<T[]>> {
     return this;
   }
   single() {
-    return apiRequest<T>("/data/query", { ...this.request, single: "required" });
+    return apiRequest<T>("/data/query", { ...this.request, single: "required" }, this.intent ? { intent: this.intent } : undefined);
   }
   maybeSingle() {
-    return apiRequest<T | null>("/data/query", { ...this.request, single: "optional" });
+    return apiRequest<T | null>("/data/query", { ...this.request, single: "optional" }, this.intent ? { intent: this.intent } : undefined);
   }
   then<TResult1 = Result<T[]>, TResult2 = never>(
     onfulfilled?: ((value: Result<T[]>) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
   ): Promise<TResult1 | TResult2> {
-    return apiRequest<T[]>("/data/query", this.request).then(onfulfilled, onrejected);
+    return apiRequest<T[]>("/data/query", this.request, this.intent ? { intent: this.intent } : undefined).then(onfulfilled, onrejected);
   }
 }
 
@@ -149,6 +177,7 @@ if (typeof window !== "undefined")
     if (event.key !== "ledger-auth-event" || !event.newValue) return;
     try {
       const value = JSON.parse(event.newValue) as { event: AuthEvent };
+      if (value.event === "SIGNED_IN" || value.event === "SIGNED_OUT") void setOfflineUser(null, false).catch(() => {});
       if (["SIGNED_IN", "SIGNED_OUT", "USER_UPDATED"].includes(value.event))
         for (const listener of listeners) listener(value.event);
     } catch {
@@ -156,12 +185,19 @@ if (typeof window !== "undefined")
     }
   });
 async function authSession() {
+  if (typeof indexedDB !== "undefined" && await offlineDb.accounts.get("blocked").catch(() => undefined))
+    return { data: { user: null }, error: null };
   const result = await apiRequest<{ user: User | null }>("/auth/session");
+  if (result.error && !result.error.status && typeof indexedDB !== "undefined") {
+    const saved = await offlineDb.accounts.get("last").catch(() => undefined);
+    if (saved?.user) { await setOfflineUser(saved.user).catch(() => {}); return { data: { user: saved.user }, error: null }; }
+  }
+  if (!result.error) await setOfflineUser(result.data?.user ?? null).catch(() => {});
   return { data: { user: result.data?.user ?? null }, error: result.error };
 }
 async function authenticate(path: string, body: unknown) {
   const result = await apiRequest<{ user: User }>(path, body);
-  if (result.data) emit("SIGNED_IN");
+  if (result.data) { if (typeof indexedDB !== "undefined") await offlineDb.accounts.delete("blocked").catch(() => {}); await setOfflineUser(result.data.user).catch(() => {}); emit("SIGNED_IN"); }
   return {
     data: {
       user: result.data?.user ?? null,
@@ -174,8 +210,8 @@ export const api = {
   from<K extends Resource>(table: K) {
     return new Query<QueryRow<K>>(table);
   },
-  rpc<K extends keyof Schema["Functions"]>(name: K, args: Schema["Functions"][K]["Args"]) {
-    return apiRequest<Schema["Functions"][K]["Returns"]>(`/actions/${name}`, args);
+  rpc<K extends keyof Schema["Functions"]>(name: K, args: Schema["Functions"][K]["Args"], options?: { intent?: string }) {
+    return apiRequest<Schema["Functions"][K]["Returns"]>(`/actions/${name}`, args, options);
   },
   async mutateBusiness(name: "update_sale" | "update_purchase" | "change_stock_movement", args: { id: string; payload?: unknown; values?: unknown; confirm_transfer?: boolean }): Promise<Result<string>> {
     const result = await apiRequest<string>(`/actions/${name}`, args);
@@ -206,7 +242,11 @@ export const api = {
     },
     async signOut() {
       const result = await apiRequest("/auth/logout", {});
-      if (!result.error) emit("SIGNED_OUT");
+      if (!result.error || !result.error.status) {
+        if (typeof indexedDB !== "undefined") await offlineDb.accounts.put({ key: "blocked", user: null }).catch(() => {});
+        await setOfflineUser(null).catch(() => {}); emit("SIGNED_OUT");
+        return { data: {}, error: null };
+      }
       return result;
     },
     async updateUser(data: {

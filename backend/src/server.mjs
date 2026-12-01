@@ -20,6 +20,8 @@ import { askLedger } from "./ai.mjs";
 import { chatHistory } from "./ai-chats.mjs";
 import { assistantSettings } from "./ai-settings.mjs";
 import { publicBranding, updateBranding, faviconResponse } from "./branding.mjs";
+import { reliableMutation, withReceipt } from "./request-receipts.mjs";
+import { authorizeReliable } from "./data.mjs";
 
 export function configFromEnv(env = process.env) {
   const appOrigin = new URL(env.APP_ORIGIN ?? "http://localhost:8080").origin;
@@ -110,6 +112,7 @@ export function createApiServer({
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("Referrer-Policy", "no-referrer");
     const send = (status, payload) => {
+      if (response.destroyed || response.writableEnded) return;
       response.statusCode = status;
       response.end(JSON.stringify(payload));
     };
@@ -128,7 +131,7 @@ export function createApiServer({
       }
       if (request.method === "GET" && path === "/api/health") {
         await sql`select 1`;
-        send(200, { data: { status: "ok", actions: Object.keys(actionPermissions) } });
+        send(200, { data: { status: "ok", actions: Object.keys(actionPermissions), reliableSubmissions: !!schemaColumns.request_receipts } });
         return;
       }
       if (request.method === "GET" && path === "/api/auth/session") {
@@ -182,7 +185,16 @@ export function createApiServer({
       const account = await currentUser(sql, request);
       assert(account, 401, "ابتدا وارد شوید");
       const user = await identity(sql, account.id);
+      if (request.headers["x-submission-owner"]) assert(request.headers["x-submission-owner"] === user.id, 401, "حساب تغییر کرده است؛ این ثبت مربوط به حساب دیگری است");
+      response.setHeader("X-Authenticated-User", user.id);
       rateLimit(`user:${user.id}`, 600);
+      if (request.headers["x-submission-id"] && reliableMutation(path, data)) {
+        authorizeReliable(user, path, data);
+        const result = await withReceipt(sql, user, request.headers["x-submission-id"], path, data,
+          tx => path === "/api/data/query" ? queryData(tx, schemaColumns, user, data) : runAction(tx, user, path.slice("/api/actions/".length), data));
+        send(200, { data: result, error: null, submissionId: request.headers["x-submission-id"] });
+        return;
+      }
       if (path === "/api/branding/update") {
         send(200, { data: await updateBranding(sql, user, data) });
         return;

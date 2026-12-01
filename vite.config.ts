@@ -15,7 +15,9 @@ export default defineConfig(({ mode, command }) => {
     plugins: [
       tailwindcss(),
       tsconfigPaths({ projects: ["./tsconfig.json"] }),
-      tanstackStart({ server: { entry: "server" } }),
+      // Nitro's output entry differs from TanStack's default preview entry.
+      // postbuild renders the public SPA shell through the actual Nitro server.
+      tanstackStart({ server: { entry: "server" }, spa: { enabled: true }, prerender: { filter: () => false } }),
       ...(command === "build" ? [nitro({ preset: "node-server" })] : []),
       react(),
     ],

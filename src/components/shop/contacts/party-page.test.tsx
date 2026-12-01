@@ -138,6 +138,7 @@ it("saves a new payee and opening debt in a single request", async () => {
           opening_debt: expect.objectContaining({ amount: 10000, currency: "AFN" }),
         }),
       }),
+        expect.objectContaining({ intent: expect.any(String) }),
     ),
   );
   client.clear();

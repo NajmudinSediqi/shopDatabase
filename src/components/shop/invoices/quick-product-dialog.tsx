@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { useFormDraft } from "@/lib/offline/use-form-draft";
+import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/integrations/api/client";
 import { useCategories } from "@/lib/queries";
@@ -42,7 +44,10 @@ export function QuickProductDialog({
   const [price, setPrice] = useState("");
   const [packSize, setPackSize] = useState("1");
   const [error, setError] = useState("");
+  const draft = useFormDraft(`quick-product:${currency}`, true, { name, code, category, price, packSize, requestId: requestId.current },
+    d => { setName(d.name); setCode(d.code); setCategory(d.category); setPrice(d.price); setPackSize(d.packSize); requestId.current = d.requestId; });
   async function save() {
+    if (!draft.ready) return;
     if (pending.current) return;
     if (
       !name.trim() ||
@@ -69,7 +74,9 @@ export function QuickProductDialog({
           pack_size: Number(packSize),
         },
       });
+      if (result.error?.pending) { toast.info(result.error.message); await draft.clear(); onClose(); return; }
       if (result.error) throw new Error(result.error.message);
+      await draft.clear();
       await client.invalidateQueries({ queryKey: ["products"] });
       await onCreated(result.data);
       onClose();

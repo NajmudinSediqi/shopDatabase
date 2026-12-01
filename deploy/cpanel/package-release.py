@@ -4,6 +4,11 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from datetime import date
 import hashlib
 import re
+import argparse
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--variant', choices=['stable', 'demo'])
+variant = parser.parse_args().variant
 
 root = Path(__file__).resolve().parents[2]
 assert (root / '.output/server/index.mjs').is_file(), 'Run npm run build first'
@@ -18,6 +23,11 @@ for name in ['app.cjs', 'launcher.cjs', 'managed-service.cjs', 'app-workers.cjs'
     files[name] = root / 'deploy/cpanel' / name
 files['backend/ai-assistant-instructions.md'] = root / 'backend/ai-assistant-instructions.md'
 files['docs/process-lifecycle-ci.md'] = root / 'docs/process-lifecycle-ci.md'
+files['docs/reliable-saving.md'] = root / 'docs/reliable-saving.md'
+if (root / 'backend/demo-registry.sql').is_file():
+    files['backend/demo-registry.sql'] = root / 'backend/demo-registry.sql'
+    files['docs/private-shop-demo.md'] = root / 'docs/private-shop-demo.md'
+    files['deploy/demo/.env.example'] = root / 'deploy/demo/.env.example'
 
 # Compare privately against sensitive values in local env files, never print values.
 secrets = []
@@ -35,7 +45,8 @@ for name, path in files.items():
     assert not any(secret in data for secret in secrets), 'Sensitive value detected; packaging refused'
     assert not re.search(rb'nvapi-[A-Za-z0-9_-]{30,}', data), 'API credential pattern detected'
 
-output = root / f'output/noordb-cpanel-{date.today().isoformat()}.zip'
+release_name = f'noordb-{variant}-cpanel' if variant else 'noordb-cpanel'
+output = root / f'output/{release_name}-{date.today().isoformat()}.zip'
 output.parent.mkdir(exist_ok=True)
 with ZipFile(output, 'w', ZIP_DEFLATED, compresslevel=9) as archive:
     for name, path in sorted(files.items()):

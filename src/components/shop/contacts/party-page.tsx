@@ -4,6 +4,7 @@ import { ExchangeRateField } from "@/components/shop/widgets/exchange-rate-field
 import { invoiceNumber } from "@/lib/format";
 import { Pager, usePaged } from "@/components/shop/widgets/pager";
 import { useEffect, useState } from "react";
+import { useFormDraft } from "@/lib/offline/use-form-draft";
 import { Link } from "@tanstack/react-router";
 import { Banknote } from "lucide-react";
 import { PackageCheck, Eye } from "lucide-react";
@@ -94,6 +95,9 @@ export function PartyPage({ kind }: { kind: Kind }) {
   const [openingRate, setOpeningRate] = useState("");
   const [openingDate, setOpeningDate] = useState(today());
   const [form, setForm] = useState<Partial<Party> | null>(null);
+  const partyDraft = useFormDraft(`new-party:${kind}`, !!form && !form.id,
+    { form, openingAmount, openingCurrency, openingRate, openingDate },
+    d => { setForm(d.form); setOpeningAmount(d.openingAmount); setOpeningCurrency(d.openingCurrency); setOpeningRate(d.openingRate); setOpeningDate(d.openingDate); });
   const [pay, setPay] = useState<Party | null>(null);
   const [hist, setHist] = useState<Party | null>(null);
   const [bill, setBill] = useState<Party | null>(null);
@@ -114,6 +118,7 @@ export function PartyPage({ kind }: { kind: Kind }) {
   const totUSD = list.reduce((a, p) => a + Math.max(0, p.USD), 0);
 
   async function save() {
+    if (!partyDraft.ready) return;
     if (!form?.name?.trim()) {
       toast.error("نام ضروری است");
       return;
@@ -150,15 +155,17 @@ export function PartyPage({ kind }: { kind: Kind }) {
                   }
                 : {}),
             },
-          })
+          }, form.id ? undefined : { intent: partyDraft.intent })
         : form.id
           ? await api.from("customers").update(row).eq("id", form.id)
-          : await api.from("customers").insert(row);
+          : await api.from("customers").insert(row, { intent: partyDraft.intent });
     setSaving(false);
+    if (error?.pending) { toast.info(error.message); await partyDraft.clear(); setForm(null); return; }
     if (error) {
       toast.error(errMsg(error));
       return;
     }
+    await partyDraft.clear();
     toast.success("ذخیره شد");
     setForm(null);
     refreshLedger();
@@ -528,8 +535,11 @@ function BillDialog({
   const [entryRate, setEntryRate] = useState("");
   const [date, setDate] = useState(today());
   const [desc, setDesc] = useState("");
+  const draft = useFormDraft(`debt:${kind}:${party?.id ?? "closed"}`, !!party,
+    { billNo, amount, currency, entryRate, date, desc }, d => { setBillNo(d.billNo); setAmount(d.amount); setCurrency(d.currency); setEntryRate(d.entryRate); setDate(d.date); setDesc(d.desc); });
 
   async function save() {
+    if (!draft.ready) return;
     if (!party || !(Number(amount) > 0)) {
       toast.error("مبلغ باقی را وارد کنید");
       return;
@@ -546,13 +556,15 @@ function BillDialog({
     };
     const { error } =
       kind === "customer"
-        ? await api.from("customer_debts").insert({ ...base, customer_id: party.id })
-        : await api.from("supplier_debts").insert({ ...base, supplier_id: party.id });
+        ? await api.from("customer_debts").insert({ ...base, customer_id: party.id }, { intent: draft.intent })
+        : await api.from("supplier_debts").insert({ ...base, supplier_id: party.id }, { intent: draft.intent });
     setSaving(false);
+    if (error?.pending) { toast.info(error.message); await draft.clear(); onClose(); return; }
     if (error) {
       toast.error(errMsg(error));
       return;
     }
+    await draft.clear();
     toast.success("باقی بل ثبت شد");
     setBillNo("");
     setAmount("");
@@ -675,8 +687,11 @@ export function PaymentDialog({
       setAmount(party[cur] > 0 ? String(party[cur]) : "");
     }
   }, [open, target, party]);
+  const draft = useFormDraft(`payment:${kind}:${party?.id ?? "closed"}:${target?.id ?? "general"}`, open,
+    { amount, currency, entryRate, date, note }, d => { setAmount(d.amount); setCurrency(d.currency); setEntryRate(d.entryRate); setDate(d.date); setNote(d.note); });
 
   async function save() {
+    if (!draft.ready) return;
     const n = Number(amount);
     if (!party || !(n > 0)) {
       toast.error("مبلغ را وارد کنید");
@@ -702,15 +717,17 @@ export function PaymentDialog({
       kind === "customer"
         ? await api
             .from("customer_payments")
-            .insert({ ...base, debt_id, sale_id: inv_id, customer_id: party.id })
+            .insert({ ...base, debt_id, sale_id: inv_id, customer_id: party.id }, { intent: draft.intent })
         : await api
             .from("supplier_payments")
-            .insert({ ...base, debt_id, purchase_id: inv_id, supplier_id: party.id });
+            .insert({ ...base, debt_id, purchase_id: inv_id, supplier_id: party.id }, { intent: draft.intent });
     setSaving(false);
+    if (error?.pending) { toast.info(error.message); await draft.clear(); onClose(); return; }
     if (error) {
       toast.error(errMsg(error));
       return;
     }
+    await draft.clear();
     toast.success(target && n >= target.remaining ? "بل کامل تسویه شد" : "پرداخت ثبت شد");
     setAmount("");
     setNote("");

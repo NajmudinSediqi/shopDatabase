@@ -196,7 +196,12 @@ export function EmployeesList({ onHistory }: { onHistory: (id: string) => void }
     const { error } = form.id
       ? await api.from("employees").update(row).eq("id", form.id)
       : await api.from("employees").insert(row, { intent: formDraft.intent });
-    if (error?.pending) { toast.info(error.message); await formDraft.clear(); setForm(null); return; }
+    if (error?.pending) {
+      toast.info(error.message);
+      await formDraft.clear();
+      setForm(null);
+      return;
+    }
     if (error) {
       toast.error(errMsg(error));
       return;
@@ -218,19 +223,27 @@ export function EmployeesList({ onHistory }: { onHistory: (id: string) => void }
       return;
     }
     setSavingPay(true);
-    const { error } = await api.from("salary_payments").insert({
-      employee_id: pay.id,
-      amount: newAmount,
-      payment_type: pay.payment_type,
-      currency: pay.currency,
-      rate: pay.currency === "USD" ? Number(pay.exchange_rate) : 1,
-      exchange_rate: Number(pay.exchange_rate),
-      date: pay.date,
-      period: pay.period || null,
-      note: pay.note || null,
-    }, { intent: payDraft.intent });
+    const { error } = await api.from("salary_payments").insert(
+      {
+        employee_id: pay.id,
+        amount: newAmount,
+        payment_type: pay.payment_type,
+        currency: pay.currency,
+        rate: pay.currency === "USD" ? Number(pay.exchange_rate) : 1,
+        exchange_rate: Number(pay.exchange_rate),
+        date: pay.date,
+        period: pay.period || null,
+        note: pay.note || null,
+      },
+      { intent: payDraft.intent },
+    );
     setSavingPay(false);
-    if (error?.pending) { toast.info(error.message); await payDraft.clear(); setPay(null); return; }
+    if (error?.pending) {
+      toast.info(error.message);
+      await payDraft.clear();
+      setPay(null);
+      return;
+    }
     if (error) {
       toast.error(errMsg(error));
       void history.refetch();
@@ -274,7 +287,7 @@ export function EmployeesList({ onHistory }: { onHistory: (id: string) => void }
         </TabsList>
         <TabsContent value="emps">
           <TableCard>
-            <Table>
+            <Table offline={{ resource: "employees", columns: 5 }}>
               <TableHeader>
                 <TableRow>
                   <TableHead className="text-start">نام</TableHead>
@@ -287,7 +300,7 @@ export function EmployeesList({ onHistory }: { onHistory: (id: string) => void }
               <TableBody>
                 {emps.length === 0 && <EmptyRow cols={5} />}
                 {pgEmps.items.map((e) => (
-                  <TableRow key={e.id}>
+                  <TableRow key={e.id} recordId={e.id}>
                     <TableCell>
                       <NameCell name={e.name} />
                     </TableCell>
@@ -373,7 +386,7 @@ export function EmployeesList({ onHistory }: { onHistory: (id: string) => void }
         {canViewPayroll && (
           <TabsContent value="pays">
             <TableCard>
-              <Table>
+              <Table offline={{ resource: "salary_payments", columns: 6 }}>
                 <TableHeader>
                   <TableRow>
                     <TableHead className="text-start">تاریخ</TableHead>
@@ -387,7 +400,7 @@ export function EmployeesList({ onHistory }: { onHistory: (id: string) => void }
                 <TableBody>
                   {pays.length === 0 && <EmptyRow cols={6} />}
                   {pgPays.items.map((p) => (
-                    <TableRow key={p.id}>
+                    <TableRow key={p.id} recordId={p.id}>
                       <TableCell>
                         <TableDate value={p.date} />
                       </TableCell>

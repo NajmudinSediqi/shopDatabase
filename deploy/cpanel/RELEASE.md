@@ -1,5 +1,7 @@
 # Deployment release — 2026-12-01
 
+Offline UI follow-up: queued records are now visible in their own tables with clear local/syncing/error states, readable review dialogs and retry controls. Synced server rows have green reviewable badges. Filters, owner isolation, confirmed totals and PDF exclusion are preserved. This UI follow-up adds no migration beyond the required 0021 receipt migration described below.
+
 This release adds device-local drafts, persistent queued creation requests, offline app loading and transactional duplicate protection. **Apply the additive migration `0021_request_receipts.sql` before enabling these clients. Do not reset or seed an existing database.** See `docs/reliable-saving.md` for scope, tests, deployment and rollback. A queued record is shown as pending until the server confirms it.
 
 This demo branch adds optional private-shop isolation. Enable it only in a separate demo application using `docs/private-shop-demo.md` and `deploy/demo/.env.example`. Each visitor needs one pre-created database with its own restricted account, plus a separate registry database. Demo preparation is a new, deliberate setup step for those NEW databases; do not run it on the live shop. Without `DEMO_PRIVATE_SHOPS=true`, existing single-shop behavior is preserved.

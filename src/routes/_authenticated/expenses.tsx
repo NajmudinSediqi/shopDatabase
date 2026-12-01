@@ -1,3 +1,4 @@
+import { useHasLocalRecords } from "@/components/shop/offline-table";
 import { useCurrencyState } from "@/lib/currency";
 import { ExchangeRateField } from "@/components/shop/widgets/exchange-rate-field";
 import { brandedTitle } from "@/lib/branding-shared";
@@ -44,7 +45,17 @@ import {
 } from "@/components/shop";
 import { useInvalidate } from "@/lib/queries";
 import { useMe, useSettings } from "@/hooks/use-me";
-import { jalaliMonthRange, money, moneyTotals, moneyConverted, sumKnown, savedExchangeRate, num, today, type Currency } from "@/lib/format";
+import {
+  jalaliMonthRange,
+  money,
+  moneyTotals,
+  moneyConverted,
+  sumKnown,
+  savedExchangeRate,
+  num,
+  today,
+  type Currency,
+} from "@/lib/format";
 import { buildWithdrawalReport, withdrawalPeriod } from "@/lib/withdrawal-report";
 import { printHtml } from "@/lib/print";
 
@@ -93,6 +104,7 @@ export function ExpensesPage() {
 
 function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; active: boolean }) {
   const withdrawal = type === "withdrawal";
+  const hasLocal = useHasLocalRecords("expenses");
   const inv = useInvalidate();
   const { data: settings } = useSettings();
   const { data: me } = useMe();
@@ -163,10 +175,21 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
         page,
       });
       if (error) throw error;
-      return data as Omit<NonNullable<typeof data>, "withdrawals"> & { stats: NonNullable<typeof data>["stats"] & { total_usd?: number | null; today_usd?: number | null; month_usd?: number | null }; withdrawals: (NonNullable<typeof data>["withdrawals"][number] & { afn_other?: number | null; usd_other?: number | null; total_usd?: number | null })[] };
+      return data as Omit<NonNullable<typeof data>, "withdrawals"> & {
+        stats: NonNullable<typeof data>["stats"] & {
+          total_usd?: number | null;
+          today_usd?: number | null;
+          month_usd?: number | null;
+        };
+        withdrawals: (NonNullable<typeof data>["withdrawals"][number] & {
+          afn_other?: number | null;
+          usd_other?: number | null;
+          total_usd?: number | null;
+        })[];
+      };
     },
   });
-  const rows = ledger.data?.rows ?? [];
+  const rows = !ledger.error && !ledger.isPlaceholderData ? (ledger.data?.rows ?? []) : [];
   const people = ledger.data?.people ?? [];
   const stats =
     invalidRange || ledger.error || ledger.isPlaceholderData ? undefined : ledger.data?.stats;
@@ -217,19 +240,28 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
       return;
     }
     setSaving(true);
-    const { error } = await api.from("expenses").insert({
-      expense_type: f.expense_type,
-      person_name: f.person_name.trim() || null,
-      category_id: withdrawal ? null : f.category_id || null,
-      amount: Number(f.amount),
-      currency: f.currency,
-      rate: f.currency === "USD" ? Number(f.exchange_rate) : 1,
-      exchange_rate: Number(f.exchange_rate),
-      date: f.date,
-      description: f.description || null,
-    }, { intent: draft.intent });
+    const { error } = await api.from("expenses").insert(
+      {
+        expense_type: f.expense_type,
+        person_name: f.person_name.trim() || null,
+        category_id: withdrawal ? null : f.category_id || null,
+        amount: Number(f.amount),
+        currency: f.currency,
+        rate: f.currency === "USD" ? Number(f.exchange_rate) : 1,
+        exchange_rate: Number(f.exchange_rate),
+        date: f.date,
+        description: f.description || null,
+      },
+      { intent: draft.intent },
+    );
     setSaving(false);
-    if (error?.pending) { toast.info(error.message); await draft.clear(); setOpen(false); setF(freshForm()); return; }
+    if (error?.pending) {
+      toast.info(error.message);
+      await draft.clear();
+      setOpen(false);
+      setF(freshForm());
+      return;
+    }
     if (error) {
       toast.error(errMsg(error));
       return;
@@ -282,12 +314,28 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
         <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="آمار برداشت‌ها">
           <StatCard
             label="مجموع برداشت افغانی"
-            value={stats ? moneyConverted(withdrawalTotals.afn, "AFN", sumKnown((ledger.data?.withdrawals ?? []).map(r => r.afn_other))) : "—"}
+            value={
+              stats
+                ? moneyConverted(
+                    withdrawalTotals.afn,
+                    "AFN",
+                    sumKnown((ledger.data?.withdrawals ?? []).map((r) => r.afn_other)),
+                  )
+                : "—"
+            }
             icon={Receipt}
           />
           <StatCard
             label="مجموع برداشت دالری"
-            value={stats ? moneyConverted(withdrawalTotals.usd, "USD", sumKnown((ledger.data?.withdrawals ?? []).map(r => r.usd_other))) : "—"}
+            value={
+              stats
+                ? moneyConverted(
+                    withdrawalTotals.usd,
+                    "USD",
+                    sumKnown((ledger.data?.withdrawals ?? []).map((r) => r.usd_other)),
+                  )
+                : "—"
+            }
             icon={Receipt}
             tone="gold"
           />
@@ -298,7 +346,14 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
           />
           <StatCard
             label="معادل مجموع به افغانی"
-            value={stats ? moneyTotals(withdrawalTotals.total_afn, sumKnown((ledger.data?.withdrawals ?? []).map(r => r.total_usd))) : "—"}
+            value={
+              stats
+                ? moneyTotals(
+                    withdrawalTotals.total_afn,
+                    sumKnown((ledger.data?.withdrawals ?? []).map((r) => r.total_usd)),
+                  )
+                : "—"
+            }
             icon={Receipt}
             tone="danger"
           />
@@ -386,72 +441,83 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
       {!invalidRange && !ledger.error && ledger.isFetching && (
         <p role="status">در حال دریافت ثبت‌ها…</p>
       )}
-      {!invalidRange && !ledger.error && !ledger.isPlaceholderData && ledger.data && (
-        <>
-          <TableCard
-            title={withdrawal ? "فهرست برداشت‌ها" : "فهرست مصارف"}
-            onPrint={
-              withdrawal
-                ? () => {
-                    void printWithdrawals();
-                  }
-                : undefined
-            }
-            printDisabled={withdrawal && (printing || ledger.isFetching)}
-          >
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {withdrawal && <TableHead className="text-start">نام شخص</TableHead>}
-                  <TableHead className="text-start">تاریخ</TableHead>
-                  {!withdrawal && <TableHead className="text-start">نوع مصرف</TableHead>}
-                  {!withdrawal && <TableHead className="text-start">شخص</TableHead>}
-                  <TableHead className="text-start">شرح</TableHead>
-                  <TableHead className="text-start">مبلغ</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.length === 0 && <EmptyRow cols={withdrawal ? 5 : 6} />}
-                {rows.map((r) => (
-                  <TableRow key={r.id}>
-                    {withdrawal && (
-                      <TableCell className="font-medium">{r.person_name ?? "—"}</TableCell>
-                    )}
-                    <TableCell>
-                      <TableDate value={r.date} />
-                    </TableCell>
-                    {!withdrawal && <TableCell>{r.category_name ?? "—"}</TableCell>}
-                    {!withdrawal && <TableCell>{r.person_name ?? "—"}</TableCell>}
-                    <TableCell className="text-muted-foreground">{r.description}</TableCell>
-                    <TableCell className="font-semibold tabular">
-                      {money(r.amount, r.currency, savedExchangeRate(r))}
-                    </TableCell>
-                    <TableCell>
-                      {canManage && (
-                        <ConfirmDelete
-                          onConfirm={async () => {
-                            const { error } = await api.from("expenses").delete().eq("id", r.id);
-                            if (error) toast.error(errMsg(error));
-                            inv("expenses", "report-summary", "report-daily");
-                          }}
-                        />
-                      )}
-                    </TableCell>
+      {!invalidRange &&
+        (hasLocal || (!ledger.error && !ledger.isPlaceholderData && ledger.data)) && (
+          <>
+            <TableCard
+              title={withdrawal ? "فهرست برداشت‌ها" : "فهرست مصارف"}
+              onPrint={
+                withdrawal
+                  ? () => {
+                      void printWithdrawals();
+                    }
+                  : undefined
+              }
+              printDisabled={
+                printing || ledger.isFetching || !!ledger.error || ledger.isPlaceholderData
+              }
+            >
+              <Table
+                offline={{
+                  resource: "expenses",
+                  columns: withdrawal ? 5 : 6,
+                  filters: { ...filters, expenseType: type },
+                }}
+              >
+                <TableHeader>
+                  <TableRow>
+                    {withdrawal && <TableHead className="text-start">نام شخص</TableHead>}
+                    <TableHead className="text-start">تاریخ</TableHead>
+                    {!withdrawal && <TableHead className="text-start">نوع مصرف</TableHead>}
+                    {!withdrawal && <TableHead className="text-start">شخص</TableHead>}
+                    <TableHead className="text-start">شرح</TableHead>
+                    <TableHead className="text-start">مبلغ</TableHead>
+                    <TableHead />
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <Pager
-              page={ledger.data.page}
-              pages={Math.max(1, Math.ceil(Number(ledger.data.stats.total) / ledger.data.size))}
-              size={ledger.data.size}
-              total={Number(ledger.data.stats.total)}
-              setPage={setPage}
-            />
-          </TableCard>
-        </>
-      )}
+                </TableHeader>
+                <TableBody>
+                  {rows.length === 0 && <EmptyRow cols={withdrawal ? 5 : 6} />}
+                  {rows.map((r) => (
+                    <TableRow key={r.id} recordId={r.id}>
+                      {withdrawal && (
+                        <TableCell className="font-medium">{r.person_name ?? "—"}</TableCell>
+                      )}
+                      <TableCell>
+                        <TableDate value={r.date} />
+                      </TableCell>
+                      {!withdrawal && <TableCell>{r.category_name ?? "—"}</TableCell>}
+                      {!withdrawal && <TableCell>{r.person_name ?? "—"}</TableCell>}
+                      <TableCell className="text-muted-foreground">{r.description}</TableCell>
+                      <TableCell className="font-semibold tabular">
+                        {money(r.amount, r.currency, savedExchangeRate(r))}
+                      </TableCell>
+                      <TableCell>
+                        {canManage && (
+                          <ConfirmDelete
+                            onConfirm={async () => {
+                              const { error } = await api.from("expenses").delete().eq("id", r.id);
+                              if (error) toast.error(errMsg(error));
+                              inv("expenses", "report-summary", "report-daily");
+                            }}
+                          />
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              {ledger.data && (
+                <Pager
+                  page={ledger.data.page}
+                  pages={Math.max(1, Math.ceil(Number(ledger.data.stats.total) / ledger.data.size))}
+                  size={ledger.data.size}
+                  total={Number(ledger.data.stats.total)}
+                  setPage={setPage}
+                />
+              )}
+            </TableCard>
+          </>
+        )}
 
       <Dialog open={open} onOpenChange={(o) => !saving && setOpen(o)}>
         <DialogContent dir="rtl">

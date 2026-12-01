@@ -265,7 +265,14 @@ export function InvoiceList({
           </>
         }
       >
-        <Table>
+        <Table
+          offline={{
+            resource: key,
+            columns: 7,
+            filters: { query: q, from, to, partyId: party, paymentStatus: status },
+            showCosts: me?.can("costs.view"),
+          }}
+        >
           <TableHeader>
             <TableRow>
               <TableHead className="text-start">شماره</TableHead>
@@ -286,7 +293,7 @@ export function InvoiceList({
               const rem = net - Number(r.paid);
               return (
                 <Fragment key={r.id}>
-                  <TableRow className="cursor-pointer" onClick={() => setDetail(r)}>
+                  <TableRow recordId={r.id} className="cursor-pointer" onClick={() => setDetail(r)}>
                     <TableCell className="font-mono text-muted-foreground">
                       #{invoiceNumber(r, kind)}
                     </TableCell>
@@ -420,7 +427,10 @@ export function InvoiceList({
                         value={money(net, detail.currency, savedExchangeRate(detail))}
                         strong
                       />
-                      <Row label="پرداخت شده" value={money(detail.paid, detail.currency, savedExchangeRate(detail))} />
+                      <Row
+                        label="پرداخت شده"
+                        value={money(detail.paid, detail.currency, savedExchangeRate(detail))}
+                      />
                       <Row
                         label="باقی"
                         value={

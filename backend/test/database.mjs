@@ -29,6 +29,7 @@ export async function testDatabase({ triggers = false } = {}) {
     console.info(`Testing real MySQL/MariaDB database with a restricted account: ${name}`);
     return {
       sql,
+      url: url.href,
       close: async () => {
         await sql.end();
         try {

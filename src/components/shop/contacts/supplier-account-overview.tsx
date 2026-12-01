@@ -223,7 +223,13 @@ export function SupplierAccountOverview({
             printDisabled={!supplier}
             printMetadata={supplierPrintMetadata(supplier?.name ?? "", filters)}
           >
-            <Table>
+            <Table
+              offline={{
+                resource: ["purchases", "supplier_debts"],
+                columns: 6,
+                filters: { ...filters, query: filters.search, partyId: id },
+              }}
+            >
               <TableHeader>
                 <TableRow>
                   <TableHead>تاریخ</TableHead>
@@ -239,7 +245,7 @@ export function SupplierAccountOverview({
                   <EmptyRow cols={6} text="هنوز خرید یا بدهی ثبت نشده است" />
                 )}
                 {purchases.map((row) => (
-                  <TableRow key={row.id}>
+                  <TableRow key={row.id} recordId={row.id}>
                     <TableCell>{jDate(row.date)}</TableCell>
                     <TableCell>خرید #{invoiceNumber(row, "purchase")}</TableCell>
                     <TableCell>
@@ -275,7 +281,7 @@ export function SupplierAccountOverview({
                   </TableRow>
                 ))}
                 {debts.map((row) => (
-                  <TableRow key={row.id}>
+                  <TableRow key={row.id} recordId={row.id}>
                     <TableCell>{jDate(row.date)}</TableCell>
                     <TableCell>بدهی {row.bill_no || ""}</TableCell>
                     <TableCell>
@@ -318,7 +324,14 @@ export function SupplierAccountOverview({
               </strong>{" "}
               · بدون پرداخت نقدی
             </p>
-            <Table>
+            <Table
+              offline={{
+                resource: "supplier_settlements",
+                columns: canChange ? 8 : 7,
+                filters: { ...filters, query: filters.search, partyId: id },
+                showCosts: me?.can("costs.view"),
+              }}
+            >
               <TableHeader>
                 <TableRow>
                   <TableHead>تاریخ / بل</TableHead>
@@ -339,7 +352,7 @@ export function SupplierAccountOverview({
                   />
                 )}
                 {pg.items.map((row, index) => (
-                  <TableRow key={`${row.id}-${index}`}>
+                  <TableRow key={`${row.id}-${index}`} recordId={row.id}>
                     <TableCell>
                       {jDate(row.date)} · #{invoiceNumber(row, "sale")}
                     </TableCell>

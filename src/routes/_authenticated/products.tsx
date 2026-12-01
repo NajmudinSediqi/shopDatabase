@@ -125,7 +125,12 @@ function ProductsPage() {
     const { error } = form.id
       ? await api.from("products").update(row).eq("id", form.id)
       : await api.from("products").insert(row, { intent: draft.intent });
-    if (error?.pending) { toast.info(error.message); await draft.clear(); setForm(null); return; }
+    if (error?.pending) {
+      toast.info(error.message);
+      await draft.clear();
+      setForm(null);
+      return;
+    }
     if (error) {
       toast.error(errMsg(error));
       return;
@@ -190,7 +195,14 @@ function ProductsPage() {
           </>
         }
       >
-        <Table>
+        <Table
+          offline={{
+            resource: "products",
+            columns: me?.can("costs.view") ? 7 : 6,
+            filters: { query: q, from, to },
+            showCosts: me?.can("costs.view"),
+          }}
+        >
           <TableHeader>
             <TableRow>
               <TableHead className="text-start">نام</TableHead>
@@ -216,7 +228,7 @@ function ProductsPage() {
               />
             )}
             {pgList.items.map((p) => (
-              <TableRow key={p.id}>
+              <TableRow key={p.id} recordId={p.id}>
                 <TableCell>
                   <NameCell name={p.name} avatar={<CategoryIcon icon={p.categories?.icon} />} />
                 </TableCell>
@@ -235,7 +247,11 @@ function ProductsPage() {
                 {me?.can("costs.view") && (
                   <TableCell className="tabular">
                     {p.last_buy_price != null
-                      ? money(p.last_buy_price, p.last_buy_currency ?? "AFN", p.last_buy_exchange_rate)
+                      ? money(
+                          p.last_buy_price,
+                          p.last_buy_currency ?? "AFN",
+                          p.last_buy_exchange_rate,
+                        )
                       : "—"}
                   </TableCell>
                 )}

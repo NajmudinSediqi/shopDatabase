@@ -1,3 +1,4 @@
+import { useHasLocalRecords } from "./offline-table";
 import { invoiceNumber } from "@/lib/format";
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -5,7 +6,15 @@ import { Coins, Package, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/integrations/api/client";
 import { useMe } from "@/hooks/use-me";
-import { money, moneyConverted, savedExchangeRate, jDate, num, salesDateRange, type SalesDatePreset } from "@/lib/format";
+import {
+  money,
+  moneyConverted,
+  savedExchangeRate,
+  jDate,
+  num,
+  salesDateRange,
+  type SalesDatePreset,
+} from "@/lib/format";
 import { useCurrencyState } from "@/lib/currency";
 import { buildInvoiceLinesPrint } from "@/lib/invoice-lines-print";
 import { printHtml } from "@/lib/print";
@@ -52,6 +61,7 @@ export function InvoiceLinesPage({ kind }: { kind: "sale" | "purchase" }) {
   const unnamed = purchase ? "بدون تأمین‌کننده" : "مشتری عمومی";
   const action = purchase ? ("purchase_lines" as const) : ("sales_lines" as const);
   const [filters, setFilters] = useState(emptyFilters);
+  const hasLocal = useHasLocalRecords(purchase ? "purchases" : "sales");
   const [page, setPage] = useState(1);
   const [preset, setPreset] = useState<string>("all");
   const [printing, setPrinting] = useState(false);
@@ -93,7 +103,13 @@ export function InvoiceLinesPage({ kind }: { kind: "sale" | "purchase" }) {
     queryFn: async () => {
       const { data, error } = await api.rpc(action, { ...args, page });
       if (error) throw error;
-      return data as typeof data & { stats: { afn_other?: number | null; usd_other?: number | null }; rows: (NonNullable<typeof data>["rows"][number] & { rate?: number; exchange_rate?: number | null })[] };
+      return data as typeof data & {
+        stats: { afn_other?: number | null; usd_other?: number | null };
+        rows: (NonNullable<typeof data>["rows"][number] & {
+          rate?: number;
+          exchange_rate?: number | null;
+        })[];
+      };
     },
   });
   const ready = !invalidRange && !ledger.error && !ledger.isPlaceholderData;
@@ -276,16 +292,28 @@ export function InvoiceLinesPage({ kind }: { kind: "sale" | "purchase" }) {
       {ledger.isFetching && !invalidRange && !data && (
         <AppLoading label={purchase ? "در حال دریافت خریدها" : "در حال دریافت فروشات"} />
       )}
-      {data && (
+      {!invalidRange && (data || hasLocal) && (
         <TableCard
           title={purchase ? "اجناس خریداری‌شده" : "اجناس فروخته‌شده"}
-          count={Number(data.stats.total)}
+          count={Number(data?.stats.total ?? 0)}
           onPrint={() => {
             void print();
           }}
-          printDisabled={printing || ledger.isFetching}
+          printDisabled={printing || ledger.isFetching || !data}
         >
-          <Table>
+          <Table
+            offline={{
+              resource: purchase ? "purchases" : "sales",
+              columns: 8,
+              filters: {
+                from: filters.from,
+                to: filters.to,
+                productId: filters.product,
+                partyId: filters.customer,
+              },
+              showCosts: me?.can("costs.view"),
+            }}
+          >
             <TableHeader>
               <TableRow>
                 {[
@@ -305,14 +333,17 @@ export function InvoiceLinesPage({ kind }: { kind: "sale" | "purchase" }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {!data.rows.length && (
+              {!data?.rows.length && (
                 <EmptyRow
                   cols={8}
                   text={purchase ? "خریدی با این فیلتر پیدا نشد" : "فروشی با این فیلتر پیدا نشد"}
                 />
               )}
-              {data.rows.map((item) => (
-                <TableRow key={item.id}>
+              {(data?.rows ?? []).map((item) => (
+                <TableRow
+                  key={item.id}
+                  recordId={"purchase_id" in item ? item.purchase_id : item.sale_id}
+                >
                   <TableCell>
                     <TableDate value={item.date} />
                   </TableCell>
@@ -340,13 +371,15 @@ export function InvoiceLinesPage({ kind }: { kind: "sale" | "purchase" }) {
               ))}
             </TableBody>
           </Table>
-          <Pager
-            page={data.page}
-            pages={Math.max(1, Math.ceil(Number(data.stats.total) / data.size))}
-            size={data.size}
-            total={Number(data.stats.total)}
-            setPage={setPage}
-          />
+          {data && (
+            <Pager
+              page={data.page}
+              pages={Math.max(1, Math.ceil(Number(data.stats.total) / data.size))}
+              size={data.size}
+              total={Number(data.stats.total)}
+              setPage={setPage}
+            />
+          )}
         </TableCard>
       )}
     </>

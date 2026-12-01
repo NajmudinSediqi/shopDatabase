@@ -213,7 +213,16 @@ function AccountPage() {
         </div>
       }
     >
-      <Table>
+      <Table
+        offline={{
+          resource: c ? "customer_payments" : ["supplier_payments", "supplier_settlements"],
+          columns: 4,
+          filters: {
+            partyId: id,
+            ...(c ? { currency: cur } : { ...supplierFilters, query: supplierFilters.search }),
+          },
+        }}
+      >
         <TableHeader>
           <TableRow>
             <TableHead className="text-start">تاریخ</TableHead>
@@ -231,7 +240,7 @@ function AccountPage() {
             />
           )}
           {pg.items.map((p) => (
-            <TableRow key={p.id}>
+            <TableRow key={p.id} recordId={p.id}>
               <TableCell>
                 <TableDate value={p.date} />
               </TableCell>
@@ -267,13 +276,27 @@ function AccountPage() {
   if (isPending) return <p>در حال بارگذاری صورت‌حساب…</p>;
 
   function paymentsMoney(currency: Currency) {
-    const rows = (data?.pays ?? []).filter(p => p.currency === currency);
-    return moneyConverted(sum(currency), currency, sumConverted(rows, p => p.amount, p => p.currency, currency === "AFN" ? "USD" : "AFN", savedExchangeRate));
+    const rows = (data?.pays ?? []).filter((p) => p.currency === currency);
+    return moneyConverted(
+      sum(currency),
+      currency,
+      sumConverted(
+        rows,
+        (p) => p.amount,
+        (p) => p.currency,
+        currency === "AFN" ? "USD" : "AFN",
+        savedExchangeRate,
+      ),
+    );
   }
   function balanceMoney(currency: Currency) {
-    const b = data?.balances.find(b => b.currency === currency);
+    const b = data?.balances.find((b) => b.currency === currency);
     const other = b ? b.converted_balance : 0;
-    return moneyConverted(c ? bal(currency) : Math.abs(bal(currency)), currency, other == null ? null : c ? other : Math.abs(other));
+    return moneyConverted(
+      c ? bal(currency) : Math.abs(bal(currency)),
+      currency,
+      other == null ? null : c ? other : Math.abs(other),
+    );
   }
   return (
     <>

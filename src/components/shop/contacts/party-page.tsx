@@ -5,6 +5,7 @@ import { invoiceNumber } from "@/lib/format";
 import { Pager, usePaged } from "@/components/shop/widgets/pager";
 import { useEffect, useState } from "react";
 import { useFormDraft } from "@/lib/offline/use-form-draft";
+import { useHasLocalRecords } from "../offline-table";
 import { Link } from "@tanstack/react-router";
 import { Banknote } from "lucide-react";
 import { PackageCheck, Eye } from "lucide-react";
@@ -95,9 +96,18 @@ export function PartyPage({ kind }: { kind: Kind }) {
   const [openingRate, setOpeningRate] = useState("");
   const [openingDate, setOpeningDate] = useState(today());
   const [form, setForm] = useState<Partial<Party> | null>(null);
-  const partyDraft = useFormDraft(`new-party:${kind}`, !!form && !form.id,
+  const partyDraft = useFormDraft(
+    `new-party:${kind}`,
+    !!form && !form.id,
     { form, openingAmount, openingCurrency, openingRate, openingDate },
-    d => { setForm(d.form); setOpeningAmount(d.openingAmount); setOpeningCurrency(d.openingCurrency); setOpeningRate(d.openingRate); setOpeningDate(d.openingDate); });
+    (d) => {
+      setForm(d.form);
+      setOpeningAmount(d.openingAmount);
+      setOpeningCurrency(d.openingCurrency);
+      setOpeningRate(d.openingRate);
+      setOpeningDate(d.openingDate);
+    },
+  );
   const [pay, setPay] = useState<Party | null>(null);
   const [hist, setHist] = useState<Party | null>(null);
   const [bill, setBill] = useState<Party | null>(null);
@@ -139,28 +149,37 @@ export function PartyPage({ kind }: { kind: Kind }) {
     };
     const { error } =
       kind === "supplier"
-        ? await api.rpc("save_supplier", {
-            ...(form.id ? { id: form.id } : {}),
-            payload: {
-              ...row,
-              supplier_type: form.supplier_type ?? "supplier",
-              ...(withOpening
-                ? {
-                    opening_debt: {
-                      amount: Number(openingAmount),
-                      currency: openingCurrency,
-                      exchange_rate: openingRate ? Number(openingRate) : undefined,
-                      date: openingDate,
-                    },
-                  }
-                : {}),
+        ? await api.rpc(
+            "save_supplier",
+            {
+              ...(form.id ? { id: form.id } : {}),
+              payload: {
+                ...row,
+                supplier_type: form.supplier_type ?? "supplier",
+                ...(withOpening
+                  ? {
+                      opening_debt: {
+                        amount: Number(openingAmount),
+                        currency: openingCurrency,
+                        exchange_rate: openingRate ? Number(openingRate) : undefined,
+                        date: openingDate,
+                      },
+                    }
+                  : {}),
+              },
             },
-          }, form.id ? undefined : { intent: partyDraft.intent })
+            form.id ? undefined : { intent: partyDraft.intent },
+          )
         : form.id
           ? await api.from("customers").update(row).eq("id", form.id)
           : await api.from("customers").insert(row, { intent: partyDraft.intent });
     setSaving(false);
-    if (error?.pending) { toast.info(error.message); await partyDraft.clear(); setForm(null); return; }
+    if (error?.pending) {
+      toast.info(error.message);
+      await partyDraft.clear();
+      setForm(null);
+      return;
+    }
     if (error) {
       toast.error(errMsg(error));
       return;
@@ -220,11 +239,24 @@ export function PartyPage({ kind }: { kind: Kind }) {
               ? "مجموع طلب از مشتریان (افغانی)"
               : "مجموع بدهی به تأمین‌کنندگان (افغانی)"
           }
-          value={moneyConverted(totAFN, "AFN", sumKnown(list.filter(p => p.AFN > 0).map(p => p.AFN_other)))}
+          value={moneyConverted(
+            totAFN,
+            "AFN",
+            sumKnown(list.filter((p) => p.AFN > 0).map((p) => p.AFN_other)),
+          )}
           icon={HandCoins}
           tone="danger"
         />
-        <StatCard label="به دالر" value={moneyConverted(totUSD, "USD", sumKnown(list.filter(p => p.USD > 0).map(p => p.USD_other)))} icon={HandCoins} tone="gold" />
+        <StatCard
+          label="به دالر"
+          value={moneyConverted(
+            totUSD,
+            "USD",
+            sumKnown(list.filter((p) => p.USD > 0).map((p) => p.USD_other)),
+          )}
+          icon={HandCoins}
+          tone="gold"
+        />
       </div>
       <TableCard
         title={kind === "customer" ? "فهرست مشتریان" : "فهرست تأمین‌کنندگان"}
@@ -244,7 +276,13 @@ export function PartyPage({ kind }: { kind: Kind }) {
           </div>
         }
       >
-        <Table>
+        <Table
+          offline={{
+            resource: table,
+            columns: kind === "supplier" ? 5 : 4,
+            filters: { query: q, supplierType: kind === "supplier" ? typeFilter : "all" },
+          }}
+        >
           <TableHeader>
             <TableRow>
               <TableHead className="text-start">نام</TableHead>
@@ -259,7 +297,7 @@ export function PartyPage({ kind }: { kind: Kind }) {
           <TableBody>
             {filtered.length === 0 && <EmptyRow cols={kind === "supplier" ? 5 : 4} />}
             {pgFiltered.items.map((p) => (
-              <TableRow key={p.id}>
+              <TableRow key={p.id} recordId={p.id}>
                 <TableCell>
                   <NameCell name={p.name} icon={UserRound} />
                 </TableCell>
@@ -286,7 +324,11 @@ export function PartyPage({ kind }: { kind: Kind }) {
                             : "text-muted-foreground"
                       }
                     >
-                      {moneyConverted(Math.abs(p.AFN), "AFN", p.AFN_other == null ? null : Math.abs(p.AFN_other))}
+                      {moneyConverted(
+                        Math.abs(p.AFN),
+                        "AFN",
+                        p.AFN_other == null ? null : Math.abs(p.AFN_other),
+                      )}
                       {p.AFN < 0 && (kind === "customer" ? " · طلب مشتری" : " · طلب ما")}
                     </span>
                     <span
@@ -298,7 +340,11 @@ export function PartyPage({ kind }: { kind: Kind }) {
                             : "text-xs text-muted-foreground"
                       }
                     >
-                      {moneyConverted(Math.abs(p.USD), "USD", p.USD_other == null ? null : Math.abs(p.USD_other))}
+                      {moneyConverted(
+                        Math.abs(p.USD),
+                        "USD",
+                        p.USD_other == null ? null : Math.abs(p.USD_other),
+                      )}
                       {p.USD < 0 && (kind === "customer" ? " · طلب مشتری" : " · طلب ما")}
                     </span>
                   </div>
@@ -535,8 +581,19 @@ function BillDialog({
   const [entryRate, setEntryRate] = useState("");
   const [date, setDate] = useState(today());
   const [desc, setDesc] = useState("");
-  const draft = useFormDraft(`debt:${kind}:${party?.id ?? "closed"}`, !!party,
-    { billNo, amount, currency, entryRate, date, desc }, d => { setBillNo(d.billNo); setAmount(d.amount); setCurrency(d.currency); setEntryRate(d.entryRate); setDate(d.date); setDesc(d.desc); });
+  const draft = useFormDraft(
+    `debt:${kind}:${party?.id ?? "closed"}`,
+    !!party,
+    { billNo, amount, currency, entryRate, date, desc },
+    (d) => {
+      setBillNo(d.billNo);
+      setAmount(d.amount);
+      setCurrency(d.currency);
+      setEntryRate(d.entryRate);
+      setDate(d.date);
+      setDesc(d.desc);
+    },
+  );
 
   async function save() {
     if (!draft.ready) return;
@@ -556,10 +613,19 @@ function BillDialog({
     };
     const { error } =
       kind === "customer"
-        ? await api.from("customer_debts").insert({ ...base, customer_id: party.id }, { intent: draft.intent })
-        : await api.from("supplier_debts").insert({ ...base, supplier_id: party.id }, { intent: draft.intent });
+        ? await api
+            .from("customer_debts")
+            .insert({ ...base, customer_id: party.id }, { intent: draft.intent })
+        : await api
+            .from("supplier_debts")
+            .insert({ ...base, supplier_id: party.id }, { intent: draft.intent });
     setSaving(false);
-    if (error?.pending) { toast.info(error.message); await draft.clear(); onClose(); return; }
+    if (error?.pending) {
+      toast.info(error.message);
+      await draft.clear();
+      onClose();
+      return;
+    }
     if (error) {
       toast.error(errMsg(error));
       return;
@@ -687,8 +753,18 @@ export function PaymentDialog({
       setAmount(party[cur] > 0 ? String(party[cur]) : "");
     }
   }, [open, target, party]);
-  const draft = useFormDraft(`payment:${kind}:${party?.id ?? "closed"}:${target?.id ?? "general"}`, open,
-    { amount, currency, entryRate, date, note }, d => { setAmount(d.amount); setCurrency(d.currency); setEntryRate(d.entryRate); setDate(d.date); setNote(d.note); });
+  const draft = useFormDraft(
+    `payment:${kind}:${party?.id ?? "closed"}:${target?.id ?? "general"}`,
+    open,
+    { amount, currency, entryRate, date, note },
+    (d) => {
+      setAmount(d.amount);
+      setCurrency(d.currency);
+      setEntryRate(d.entryRate);
+      setDate(d.date);
+      setNote(d.note);
+    },
+  );
 
   async function save() {
     if (!draft.ready) return;
@@ -717,12 +793,23 @@ export function PaymentDialog({
       kind === "customer"
         ? await api
             .from("customer_payments")
-            .insert({ ...base, debt_id, sale_id: inv_id, customer_id: party.id }, { intent: draft.intent })
+            .insert(
+              { ...base, debt_id, sale_id: inv_id, customer_id: party.id },
+              { intent: draft.intent },
+            )
         : await api
             .from("supplier_payments")
-            .insert({ ...base, debt_id, purchase_id: inv_id, supplier_id: party.id }, { intent: draft.intent });
+            .insert(
+              { ...base, debt_id, purchase_id: inv_id, supplier_id: party.id },
+              { intent: draft.intent },
+            );
     setSaving(false);
-    if (error?.pending) { toast.info(error.message); await draft.clear(); onClose(); return; }
+    if (error?.pending) {
+      toast.info(error.message);
+      await draft.clear();
+      onClose();
+      return;
+    }
     if (error) {
       toast.error(errMsg(error));
       return;
@@ -833,6 +920,11 @@ function HistorySheet({
   onOpeningBalance: () => void;
 }) {
   const [target, setTarget] = useState<BillTarget | null>(null);
+  const debtResource = kind === "customer" ? "customer_debts" : "supplier_debts";
+  const paymentResource = kind === "customer" ? "customer_payments" : "supplier_payments";
+  const localFilters = { partyId: party?.id ?? "none" };
+  const localDebt = useHasLocalRecords(debtResource, localFilters);
+  const localPayment = useHasLocalRecords(paymentResource, localFilters);
   const { data, refetch, error, isPending } = useQuery({
     queryKey: ["party-history", kind, party?.id],
     enabled: !!party,
@@ -930,6 +1022,22 @@ function HistorySheet({
           </div>
         </SheetHeader>
         <div className="space-y-1.5 px-2 pb-4 md:space-y-2 md:px-4 md:pb-6">
+          {party && (localDebt || localPayment) && (
+            <Table
+              offline={{
+                resource: [debtResource, paymentResource],
+                columns: 1,
+                filters: localFilters,
+              }}
+            >
+              <TableHeader>
+                <TableRow>
+                  <TableHead>ثبت‌های محلی این حساب</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody />
+            </Table>
+          )}
           {error && <p role="alert">{errMsg(error)}</p>}
           {party && isPending && <p>در حال بارگذاری تاریخچه…</p>}
           {!isPending && !error && (data ?? []).length === 0 && (
@@ -983,8 +1091,10 @@ function HistorySheet({
                   <div className="flex items-center justify-between gap-2 text-[10px] md:text-xs">
                     <span className="text-muted-foreground">
                       پرداخت شده:{" "}
-                      <b className="tabular text-success">{money(r.bill.paid, r.currency, savedExchangeRate(r))}</b> ·
-                      باقی:{" "}
+                      <b className="tabular text-success">
+                        {money(r.bill.paid, r.currency, savedExchangeRate(r))}
+                      </b>{" "}
+                      · باقی:{" "}
                       <b className="tabular text-destructive">
                         {money(r.bill.remaining, r.currency, savedExchangeRate(r))}
                       </b>

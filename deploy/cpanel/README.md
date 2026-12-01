@@ -1,5 +1,7 @@
 # cPanel deployment
 
+For the 2026-12-01 reliable-saving update, follow `docs/reliable-saving.md` and `RELEASE.md`. **Migration 0021 is required** and adds a receipt table without removing existing business data. Preserve your private `.env`; never reset or seed an existing shop database.
+
 The archive is a built application, not a database backup. It requires a cPanel host that supports Node.js 22.12 or later, persistent Node processes, child processes, loopback connections, and MySQL 8.0.16+ or MariaDB 10.4+. Confirm these features with your host. Passenger must run the application outside public_html; only the domain's Passenger entry should be public. Never expose this folder, `.env`, backend files, or node_modules as static files.
 
 1. Create a MySQL database and a dedicated database user in cPanel and grant that user privileges on that database. Note the actual cPanel-prefixed database and user names.

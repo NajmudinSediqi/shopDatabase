@@ -165,7 +165,7 @@ function ReportsPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="p-5 shadow-soft lg:col-span-2">
+        <Card className="min-w-0 p-3 sm:p-5 shadow-soft lg:col-span-2">
           <h3 className="mb-4 font-bold">روند روزانه</h3>
           <TrendChart data={daily} />
         </Card>

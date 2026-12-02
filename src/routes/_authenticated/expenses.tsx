@@ -311,7 +311,7 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
         </p>
       )}
       {withdrawal ? (
-        <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="آمار برداشت‌ها">
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4" aria-label="آمار برداشت‌ها">
           <StatCard
             label="مجموع برداشت افغانی"
             value={
@@ -359,7 +359,7 @@ function ExpenseLedger({ type, active }: { type: "expense" | "withdrawal"; activ
           />
         </div>
       ) : (
-        <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
           <StatCard
             label="مجموع امروز در فیلتر"
             value={stats ? moneyTotals(stats.today_afn, stats.today_usd) : "—"}

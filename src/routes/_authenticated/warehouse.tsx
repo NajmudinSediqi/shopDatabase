@@ -103,7 +103,7 @@ function WarehousePage() {
         }
       />
       {me?.can("costs.view") && <HistoricalRateNotice missing={stockValue.usd == null} />}
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-3">
         {me?.can("costs.view") && (
           <StatCard
             label={`ارزش ${locationLabel}`}

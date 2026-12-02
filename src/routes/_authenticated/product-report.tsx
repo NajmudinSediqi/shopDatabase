@@ -106,7 +106,7 @@ function ProductReportPage() {
         description="تعداد دانه‌های فروخته‌شده، عاید و سود هر جنس با نرخ ثبت‌شده در تاریخ فروش"
       />
       <HistoricalRateNotice missing={display === "USD" && reportCurrency !== "USD" && all.length > 0} />
-      <div className="mb-3 grid gap-3 sm:grid-cols-3 md:mb-6">
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 md:mb-6">
         <StatCard label="دانه‌های فروخته‌شده" value={num(tot.pieces)} icon={Package} />
         <StatCard label="عاید فروش" value={invoiceMoney(tot.revenue, reportCurrency)} icon={Coins} />
         <StatCard

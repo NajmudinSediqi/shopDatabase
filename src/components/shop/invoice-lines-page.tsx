@@ -247,7 +247,7 @@ export function InvoiceLinesPage({ kind }: { kind: "sale" | "purchase" }) {
           مبالغ افغانی و دالری جدا نمایش داده می‌شوند.
         </p>
       </div>
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
         <StatCard
           label="تعداد فاکتورها در فیلتر"
           value={data ? num(data.stats.invoices) : "—"}

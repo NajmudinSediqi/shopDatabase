@@ -136,7 +136,7 @@ function ReportsPage() {
         </div>
       </Card>
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-3">
         <StatCard
           label="عاید فروش"
           value={summaryMoney(s, "revenue_afn")}

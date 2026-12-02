@@ -27,18 +27,18 @@ export function StatCard({
     gold: "text-muted-foreground",
   }[tone];
   return (
-    <Card className="h-full p-4 md:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-xs font-medium text-muted-foreground">{label}</div>
-          <div className="mt-3 break-words text-2xl font-semibold leading-tight tracking-tight tabular md:text-[28px]">
+    <Card className="h-full min-w-0 p-3 sm:p-4 md:p-5">
+      <div className="relative min-w-0 sm:flex sm:items-start sm:justify-between sm:gap-3">
+        <div className="min-w-0 flex-1">
+          <div className={cn("text-[11px] font-medium text-muted-foreground sm:text-xs", Icon && "pe-6 sm:pe-0")}>{label}</div>
+          <div className="mt-2 [overflow-wrap:anywhere] text-base font-semibold leading-snug tracking-tight tabular sm:mt-3 sm:text-2xl md:text-[28px]">
             {value}
           </div>
-          {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
+          {hint && <div className="mt-1 [overflow-wrap:anywhere] text-[10px] text-muted-foreground sm:text-xs">{hint}</div>}
         </div>
         {Icon && (
           <div
-              className={cn("mt-0.5 flex size-5 shrink-0 items-center justify-center", toneCls)}
+              className={cn("absolute end-0 top-0 mt-0.5 flex size-5 shrink-0 items-center justify-center sm:static", toneCls)}
           >
             <Icon className="size-4" strokeWidth={1.5} />
           </div>

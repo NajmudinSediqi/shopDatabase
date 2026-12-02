@@ -109,7 +109,7 @@ function PurchaseReportPage() {
               این گزارش به ده هزار فاکتور محدود است؛ برای نتیجه کامل بازه تاریخ را کوتاه کنید.
             </p>
           )}
-          <div className="mb-5 grid gap-3 sm:grid-cols-3">
+          <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
             <StatCard label="مجموع خرید" value={invoiceMoney(report.cost, report.currency)} icon={Truck} />
             <StatCard label="پرداخت شده" value={invoiceMoney(report.paid, report.currency)} icon={Coins} tone="success" />
             <StatCard label="باقی پرداخت" value={invoiceMoney(report.remaining, report.currency)} icon={Wallet} />

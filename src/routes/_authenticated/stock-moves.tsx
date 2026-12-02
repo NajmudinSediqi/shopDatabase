@@ -347,7 +347,7 @@ function StockMovesPage() {
         />
       )}
       {me?.can("costs.view") && (
-        <div className="mb-6 grid gap-4 sm:grid-cols-2">
+        <div className="mb-6 grid grid-cols-2 gap-2 sm:gap-4">
           <StatCard
             label="ارزش اجناس واردشده (اخیر)"
             value={moneyTotals(inValue, inUsd)}

@@ -34,7 +34,7 @@ The isolated browser test reproduced `ERR_STREAM_WRITE_AFTER_END` in the launche
 
 ## Verification
 
-Automatic-submission follow-up, 2026-12-02: 18 focused queue/presentation/UI checks passed, including reused draft intents, original-rate replay, already-committed response recovery, independent new saves, deferred/invalid queue entries, automatic backend-readiness recovery and capped retry delay after eight failures. The real built-app Chrome offline/reload/reconnect test and the disposable MariaDB lost-response/restart/receipt/permission/rollback test passed. This change adds no schema migration.
+Automatic-submission follow-up, 2026-12-02: 19 focused queue/presentation/UI checks passed, including reused draft intents, account switching during receipt lookup, original-rate replay, already-committed response recovery, independent new saves, deferred/invalid queue entries, automatic backend-readiness recovery and capped retry delay after eight failures. The real built-app Chrome offline/reload/reconnect test and the disposable MariaDB lost-response/restart/receipt/permission/rollback test passed. This change adds no schema migration.
 
 The table UI follow-up checked 161 frontend cases across the full run and passing focused reruns. The real Chrome test additionally checks pending table rows before/after offline refresh, zero local duplicates after synchronization, two green synced server rows, and a blocked purchase's readable update warning/review. Screenshots were inspected locally. No business schema or backend mutation behavior changed in this UI follow-up.
 

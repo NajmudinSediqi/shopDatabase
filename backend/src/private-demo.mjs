@@ -102,7 +102,15 @@ async function readBody(req) {
   return data;
 }
 
-export async function createPrivateDemo({ registry, shops, config, clock = Date.now }) {
+export async function createPrivateDemo({
+  registry,
+  shops,
+  config,
+  clock = Date.now,
+  superAdminUserId = "",
+  aiEnv = {},
+}) {
+  assert(!superAdminUserId || uuid.test(superAdminUserId), 500, "Invalid demo super admin user ID");
   // No production fallback, no on-demand database creation and no per-user process.
   const ids = new Set(shops.map((s) => s.id));
   const recorded = await registry`SELECT id,state FROM demo_shops`;
@@ -152,7 +160,7 @@ export async function createPrivateDemo({ registry, shops, config, clock = Date.
       sql: shop.sql,
       columns,
       config: { ...config, allowSignup: false, smtpHost: undefined },
-      aiEnv: {},
+      aiEnv,
     });
     handlers.set(shop.id, { ...shop, api });
   }
@@ -262,12 +270,76 @@ export async function createPrivateDemo({ registry, shops, config, clock = Date.
         }
         assert(false, 401, "Please sign in to your private demo shop");
       }
+      const isSuperAdmin = !!superAdminUserId && account.id === superAdminUserId;
+      if (req.method === "GET" && path === "/api/demo/access") {
+        send(200, { demo: true, superAdmin: isSuperAdmin });
+        return;
+      }
+      if (path.startsWith("/api/demo/admin/")) {
+        assert(isSuperAdmin, 403, "Only the demo super administrator may inspect visitor shops");
+        assert(req.method === "GET", 405, "Read-only demo administration");
+        const tables = [
+          "products",
+          "customers",
+          "suppliers",
+          "sales",
+          "purchases",
+          "expenses",
+          "employees",
+          "salary_payments",
+          "stock_movements",
+          "customer_payments",
+          "supplier_payments",
+          "customer_debts",
+          "supplier_debts",
+          "categories",
+        ];
+        const url = new URL(req.url, "http://localhost");
+        if (path === "/api/demo/admin/users") {
+          const visitors = [];
+          for (const slot of await registry`SELECT id,email,created_at FROM demo_shops WHERE state='active' ORDER BY created_at DESC`) {
+            const target = handlers.get(slot.id);
+            const [person] =
+              await target.sql`SELECT u.id,u.email,p.full_name,u.created_at FROM auth_users u LEFT JOIN profiles p ON p.id=u.id LIMIT 1`;
+            const counts = {};
+            for (const table of tables) {
+              const [count] = await target.sql.unsafe(`SELECT COUNT(*) AS total FROM \`${table}\``);
+              counts[table] = Number(count.total);
+            }
+            const [session] =
+              await target.sql`SELECT MAX(created_at) AS latest_login FROM auth_sessions`;
+            visitors.push({
+              shopId: slot.id,
+              ...person,
+              counts,
+              latestLoginAt: session.latest_login,
+            });
+          }
+          send(200, visitors);
+          return;
+        }
+        assert(path === "/api/demo/admin/records", 404, "Unknown demo administration endpoint");
+        const targetId = url.searchParams.get("shop"),
+          table = url.searchParams.get("table");
+        assert(tables.includes(table), 400, "Unsupported data table");
+        const [targetSlot] =
+          await registry`SELECT id FROM demo_shops WHERE id=${targetId} AND state='active'`;
+        assert(targetSlot && handlers.has(targetId), 404, "Visitor shop not found");
+        const page = Number(url.searchParams.get("page") ?? 1);
+        assert(Number.isInteger(page) && page >= 1 && page <= 100000, 400, "Invalid page");
+        const target = handlers.get(targetId);
+        const [count] = await target.sql.unsafe(`SELECT COUNT(*) AS total FROM \`${table}\``);
+        const rows = await target.sql.unsafe(
+          `SELECT * FROM \`${table}\` ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET ?`,
+          [(page - 1) * 20],
+        );
+        send(200, { rows, total: Number(count.total), page, size: 20 });
+        return;
+      }
       assert(
-        !path.startsWith("/api/users/") &&
-          !path.startsWith("/api/assistant") &&
-          path !== "/api/auth/invitation",
+        !path.startsWith("/api/users/") && path !== "/api/auth/invitation",
         403,
-        "Invitations and AI are disabled in the private demo",
+        "Invitations are disabled in the private demo",
       );
       if (req.method === "POST" && path === "/api/profile/update") {
         const data = await readBody(req);
@@ -306,7 +378,13 @@ export async function startPrivateDemo(env = process.env) {
       await assertRestrictedDatabase(sql);
       shops.push({ id: item.id, sql });
     }
-    const server = await createPrivateDemo({ registry, shops, config });
+    const server = await createPrivateDemo({
+      registry,
+      shops,
+      config,
+      superAdminUserId: env.DEMO_SUPER_ADMIN_USER_ID ?? "",
+      aiEnv: env,
+    });
     server.requestTimeout = 30000;
     server.headersTimeout = 15000;
     await new Promise((resolve, reject) => {

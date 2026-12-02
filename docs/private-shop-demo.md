@@ -1,30 +1,40 @@
-# Private visitor shop demo
+# Single-database private visitor demo
 
-Implemented on `demo/private-shops`. The stable single-shop version remains on `main`, tagged `v2026.11.30`.
+This implementation belongs only to `demo/private-shops`. The real project on `main` is unchanged. The older database-slot approach is replaced: one dedicated MySQL database holds all demo users and business records. Signup automatically creates a private shop; adding visitors does not require changing environment values or creating databases.
 
-## Isolation
+## Deploy to demo.noordb.com
 
-Each visitor claims one dedicated MySQL database and becomes its only owner. Existing queries, joins, invoices, stock actions, reports, PDF data, uploaded images stored as data URLs, settings and historical currency calculations run through that database's restricted account. The registry stores slot IDs, email addresses and provisioning state, never business records or database credentials.
+1. Back up the demo database and current application files. Keep the real project separate. Use only your demo database, such as `zabasxjk_demoshopdb`, with its own MySQL user assigned in cPanel. The user needs table, view, index and trigger privileges inside that database. No global database-creation privilege or stored function is required.
+2. Deploy the matching demo archive to the separate `demo.noordb.com` application root. Preserve the private root `.env`. Install dependencies with `npm install --omit=dev`.
+3. If root `.env` already has a valid MySQL `DATABASE_URL`, run:
 
-The HttpOnly shop cookie is only a routing hint: the session token must authenticate inside the selected database. Changing the shop cookie does not grant access. Invitations, role assignment, email changes and AI endpoints are disabled for this initial demo. Password/profile changes remain available. Existing logout/account-change handling clears frontend caches. A Dari demo banner appears after login.
+   ```bash
+   node backend/src/configure-tenant-demo.mjs zabasxjk_demoshopdb
+   ```
 
-Registration reserves a slot under a row lock. Success activates it; failure quarantines it. A crash leaves provisioning slots unavailable. Slots are never automatically recycled. Visitors create their own records; automatic sample business data and public reset actions are not included.
+   This preserves `DATABASE_URL` and its credentials, creates `DEMO_DATABASE_URL` using the same connection credentials and the specified demo database name, enables `DEMO_TENANT_MODE`, disables the legacy slot mode and opens signup. It does not connect to MySQL or print credentials. Ensure that MySQL user has access to the demo database. If it needs a different user/password, edit only the private `DEMO_DATABASE_URL`; never share it in chat.
+4. Set `APP_ORIGIN=https://demo.noordb.com` in the demo root `.env`. Alternatively copy `deploy/demo/.env.example` and fill in the one demo connection privately. `DEMO_REGISTRY_DATABASE_URL` and `DEMO_SHOPS_JSON` are unused in tenant mode.
+5. Run `npm run migrate` from the deployed root. It detects tenant mode and prepares the one database. The explicit equivalent is `node --env-file=.env backend/src/prepare-tenant-demo.mjs`. The existing `prepare-demo.mjs` command also detects the new mode. Do not reset, drop or re-seed databases.
+6. Use Node.js 24, Production, startup file `app.cjs`, and restart only the demo application. `/api/health` must report `demo: true` and `tenantMode: "shared-database"`. Register two users and verify that their products, settings, invoices and reports remain separate.
 
-## Separate cPanel application setup
+## Ownership and enforcement
 
-1. Create a separate application directory/domain such as `demo.noordb.com`. Never point it at the live application's directory or database.
-2. In cPanel create one NEW empty registry database and one NEW empty shop database per visitor slot. Create a DIFFERENT MySQL user for EACH database, with privileges on that database ONLY. Global privileges, cross-database grants, roles and GRANT OPTION are rejected. Include database-local privileges needed for existing migrations, views and triggers. The registry account must not access shop databases and vice versa.
-3. Copy `deploy/demo/.env.example` to the private demo application's `.env`, replacing fictitious credentials and domain. Percent-encode URL credentials. Set `DEMO_PRIVATE_SHOPS=true`, `ALLOW_SIGNUP=true`, `DEMO_REGISTRY_DATABASE_URL` and `DEMO_SHOPS_JSON`. Leave `DATABASE_URL` unset in this separate application. If present it must differ from all demo databases. Never copy production credentials. Keep each slot UUID permanently paired with its database.
-4. Install dependencies. From the demo root run `node --env-file=.env backend/src/prepare-demo.mjs`. It creates the separate registry tables and applies the existing shop migrations to demo databases. It does not reset databases or import business records. Startup rejects unused slots containing users/business records and active slots whose owner differs from the registry. Never register a populated database as a free slot.
-5. Build locally with `npm run build`, deploy matching generated `.output`, backend source, `backend/demo-registry.sql`, shared files and cPanel launcher templates. Configure Node.js 24, production mode, startup `app.cjs`, the demo application root and demo URL. The maintained templates support both single-shop and explicit demo modes. Do not edit generated output.
-6. Restart ONLY the demo application. Check `/api/health` (`demo: true`), register two visitors and verify separate products/settings.
+Each business table has a non-null indexed `uid`, equal to the authenticated owner's `auth_users.id`. A user cannot supply or edit this column through the data API. Backend SQL runs through one tenant-scoped database facade for all business queries, joins, reports, stock mutations, historical valuations, settings and AI. All query values stay parameterized; the tenant ID comes only from the authenticated session. Unknown SQL forms fail closed. Locking queries keep their real row locks, and business actions retain their READ COMMITTED transactions.
 
-The registry pool uses at most two connections; each slot uses at most one. Configure 1-20 slots: at most 22 connections per backend instance. Choose fewer slots if hosting quotas are lower. No per-visitor Node processes are spawned. Each slot holds one visitor account indefinitely. At capacity, signup returns an explanatory 503. Set `ALLOW_SIGNUP=false` to close registration while retaining logins. To add capacity, create another empty database/account, add a permanent slot UUID/configuration, prepare its schema and restart the demo. Public registration cannot create databases on cPanel.
+UUID entity keys remain globally unique. Natural keys such as product codes, category names, invoice codes and permission codes are unique per tenant. Settings and invoice sequence keys are composite with uid. Database triggers reject cross-tenant foreign references and ownership changes. Aggregate views expose their owning entity uid and are scoped by the same facade. Login identities, session tokens, schema bookkeeping and the identity lock remain internal system tables, not public business records. They are not exposed through the generic data API.
 
-If provisioning fails, do NOT change provisioning/quarantined slots back to free: an account may already have committed. Retire the slot and create a new empty database/UUID. Back up the registry together with its corresponding shop databases. Removing an existing registry slot from configuration fails startup closed. If cPanel cannot supply the required number of databases, this implementation needs hosting with a larger database quota; it does not provide unlimited tenants in one schema.
+Registration creates the login, private settings/defaults, profile and owner role in one transaction. Every visitor owns their own shop and has all business permissions. Invitations remain disabled because this demo is private per visitor, rather than a shared staff workspace. AI uses only the requesting tenant's data when configured. No per-user databases, connections or Node processes are created; the backend uses a shared pool of five connections.
 
-## Verification and rollback
+Existing demo data with zero users becomes private defaults; a single existing owner's data remains owned by that same user. Multiple existing accounts with unassigned shared records stop preparation for deliberate ownership review. The script does not guess ownership or merge databases from the old slot deployment. Existing private settings and categories are never copied to new visitors. Preparation is restartable; the server refuses to run until the completion marker is set. Back up first because MySQL DDL is not transactional.
 
-Use only an isolated local MySQL/MariaDB server in `MYSQL_ADMIN_URL` for `node --test backend/test/private-demo.test.mjs`. It creates/drops disposable databases and restricted accounts. It checks two concurrent visitors, forged cookies, guessed IDs, cross-shop stock actions, reports, nested reads, branding, login/logout, persistence after restart and capacity limits. Run the regular single-shop tests too.
+## Super administrator
 
-Production is untouched unless explicitly deployed there. Roll back the demo by stopping it and restoring matching files and registry/shop backups, keeping private environment files. The stable single-shop application continues with its existing database/environment and `app.cjs`; do not enable demo mode there. The separate registry schema is NOT a migration to run on the live shop.
+The intended owner account is `najmudin.sediqi2002@gmail.com`. Register and verify it, then obtain its immutable `auth_users.id` from the demo database in phpMyAdmin. You can bind it automatically from the cPanel terminal after verifying the account: `node --env-file=.env backend/src/set-demo-admin.mjs najmudin.sediqi2002@gmail.com`. This writes its UUID to `DEMO_SUPER_ADMIN_USER_ID` in the private demo `.env`; then restart only the demo app. Alternatively set that UUID manually. The UUID, not a public email or signup option, grants cross-tenant review. An empty value disables the inspector.
+
+Only that authenticated account sees Settings → **مدیریت کاربران دمو**. It lists visitors, signup/latest retained-session dates and record counts. A user's detail dialog shows paginated read-only records for that selected uid. Ordinary demo owners receive 403 from the admin endpoints. Password hashes, session tokens and internal configuration are excluded by a business-table allowlist. The inspector does not impersonate users or change routing cookies. Session dates are not a durable login audit trail.
+
+## Local verification and rollback
+
+Tests use disposable databases and restricted MySQL accounts with `MYSQL_ADMIN_URL`, never the private application connection. Run `node --test backend/test/tenant-demo.test.mjs`. Cross-tenant IDs, joins, updates/deletes, stock/invoices, reports, settings, signup and admin-only review must pass before deployment.
+
+Rollback requires matching pre-conversion demo files AND the demo database backup. Do not point older single-shop code at a converted tenant database. The stable app and its original database are unaffected. This schema preparation is demo-only and is deliberately outside `backend/migrations/`.

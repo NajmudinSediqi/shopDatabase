@@ -219,7 +219,10 @@ export async function loadColumns(sql) {
   const rows =
     await sql`SELECT TABLE_NAME AS table_name,COLUMN_NAME AS column_name FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE()`;
   const columns = {};
-  for (const row of rows) (columns[row.table_name] ??= new Set()).add(row.column_name);
+    for (const row of rows) {
+      if (sql.tenantUid && row.column_name === "uid") continue;
+      (columns[row.table_name] ??= new Set()).add(row.column_name);
+    }
   return columns;
 }
 function selectionTree(columns, user, table, selection = "*", depth = 0) {

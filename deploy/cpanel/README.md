@@ -1,6 +1,6 @@
 # cPanel deployment
 
-For the separate private visitor demo, use [the demo setup guide](docs/private-shop-demo.md) in the deployment archive (source: `docs/private-shop-demo.md`). Its registry and dedicated shop databases are separate from this single-shop setup. Never enable demo mode on the live shop installation.
+For the separate private visitor demo, use [the demo setup guide](docs/private-shop-demo.md) in the deployment archive (source: `docs/private-shop-demo.md`). It uses one dedicated demo database with automatic tenant signup, separate from this single-shop setup. Never enable demo mode on the live shop installation.
 
 For the 2026-12-01 reliable-saving update, follow `docs/reliable-saving.md` and `RELEASE.md`. **Migration 0021 is required** and adds a receipt table without removing existing business data. Preserve your private `.env`; never reset or seed an existing shop database.
 

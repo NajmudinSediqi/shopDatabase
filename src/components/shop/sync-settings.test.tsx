@@ -23,7 +23,11 @@ afterEach(() => {
 
 it("lets staff see sync history without exposing shop-setting forms", () => {
   const Page = Route.options.component as ComponentType;
-  render(<Page />);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Page />
+    </QueryClientProvider>,
+  );
   expect(screen.getByText("ACCOUNT SYNC HISTORY")).toBeInTheDocument();
   expect(screen.queryByText("SHOP SETTINGS FORM")).not.toBeInTheDocument();
   expect(screen.getAllByRole("tab")).toHaveLength(1);
@@ -32,7 +36,11 @@ it("lets staff see sync history without exposing shop-setting forms", () => {
 it("keeps the settings form available for permitted users", () => {
   mocks.manage = true;
   const Page = Route.options.component as ComponentType;
-  render(<Page />);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Page />
+    </QueryClientProvider>,
+  );
   expect(screen.getByText("SHOP SETTINGS FORM")).toBeInTheDocument();
   expect(screen.getAllByRole("tab")).toHaveLength(2);
 });

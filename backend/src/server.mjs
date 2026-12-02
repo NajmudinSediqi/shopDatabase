@@ -217,6 +217,7 @@ export function createApiServer({
       } else throw new HttpError(404, "Endpoint not found");
     } catch (error) {
       const databaseMessages = {
+        ER_SIGNAL_EXCEPTION: "رکورد مرتبط به این فروشگاه تعلق ندارد یا تغییر مالکیت مجاز نیست",
         ER_DUP_ENTRY: "این مقدار قبلاً ثبت شده است",
         ER_ROW_IS_REFERENCED_2: "این رکورد به اطلاعات دیگر وابسته است",
         ER_NO_REFERENCED_ROW_2: "رکورد مرتبط پیدا نشد",
@@ -243,6 +244,10 @@ export function createApiServer({
   });
 }
 export async function startServer() {
+  if (process.env.DEMO_TENANT_MODE === "true") {
+    const { startTenantDemo } = await import("./tenant-demo.mjs");
+    return startTenantDemo();
+  }
   if (process.env.DEMO_PRIVATE_SHOPS === "true") {
     const { startPrivateDemo } = await import("./private-demo.mjs");
     return startPrivateDemo();

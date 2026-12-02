@@ -25,7 +25,8 @@ files['backend/ai-assistant-instructions.md'] = root / 'backend/ai-assistant-ins
 files['docs/process-lifecycle-ci.md'] = root / 'docs/process-lifecycle-ci.md'
 files['docs/reliable-saving.md'] = root / 'docs/reliable-saving.md'
 if (root / 'backend/demo-registry.sql').is_file():
-    files['backend/demo-registry.sql'] = root / 'backend/demo-registry.sql'
+    if variant != 'demo':
+        files['backend/demo-registry.sql'] = root / 'backend/demo-registry.sql'
     files['docs/private-shop-demo.md'] = root / 'docs/private-shop-demo.md'
     files['deploy/demo/.env.example'] = root / 'deploy/demo/.env.example'
 

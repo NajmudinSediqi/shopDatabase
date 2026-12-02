@@ -1,14 +1,14 @@
 ﻿import { connectDatabase, quote } from "../src/db.mjs";
 import { randomBytes } from "node:crypto";
-export async function testDatabase({ triggers = false } = {}) {
+export async function testDatabase({ triggers = false, demo = false } = {}) {
   const adminUrl = process.env.MYSQL_ADMIN_URL ?? "mysql://root@127.0.0.1:3306/";
   const admin = connectDatabase(adminUrl),
     suffix = randomBytes(5).toString("hex");
-  const name = `persian_shop_test_${Date.now()}_${suffix}`,
+  const name = `persian_shop_${demo ? "demo_" : ""}test_${Date.now()}_${suffix}`,
     user = `ledger_test_${suffix}`,
     host = "127.0.0.1",
     password = randomBytes(24).toString("base64url");
-  if (!/^persian_shop_test_\d+_[a-f0-9]{10}$/.test(name)) throw Error("Unsafe test database name");
+  if (!/^persian_shop_(?:demo_)?test_\d+_[a-f0-9]{10}$/.test(name)) throw Error("Unsafe test database name");
   let created = false,
     sql;
   try {

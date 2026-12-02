@@ -193,13 +193,7 @@ test("two visitor shops isolate reads, guessed IDs, stock, reports, branding, se
       "Private visitor A",
     );
     assert.equal((await query("", "products")).status, 401);
-    for (const path of [
-      "/users/invite",
-      "/users/role",
-      "/assistant",
-      "/assistant/settings",
-      "/assistant/chats",
-    ])
+    for (const path of ["/users/invite", "/users/role"])
       assert.equal((await request(path, {}, a.cookie)).status, 403);
     assert.equal(
       (await request("/profile/update", { email: "b@example.test" }, a.cookie)).status,
@@ -217,12 +211,35 @@ test("two visitor shops isolate reads, guessed IDs, stock, reports, branding, se
     assert.equal((await query(signedIn.cookie, "products")).status, 401);
     // Registry mapping persists across server restart; no visitor is assigned another shop.
     await new Promise((resolve) => server.close(resolve));
-    server = await createPrivateDemo(options);
+    server = await createPrivateDemo({ ...options, superAdminUserId: a.body.data.user.id });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     base = `http://127.0.0.1:${server.address().port}`;
     assert.equal((await query(a.cookie, "products")).body.data[0].id, pid);
     assert.equal((await query(b.cookie, "products")).body.data.length, 0);
+    assert.equal((await request("/demo/access", undefined, a.cookie)).body.data.superAdmin, true);
+    assert.equal((await request("/demo/access", undefined, b.cookie)).body.data.superAdmin, false);
+    assert.equal((await request("/demo/admin/users", undefined, b.cookie)).status, 403);
+    assert.equal((await request("/demo/admin/users")).status, 401);
+    const visitors = await request("/demo/admin/users", undefined, a.cookie);
+    assert.equal(visitors.status, 200);
+    assert.equal(visitors.body.data.length, 2);
+    assert.equal(visitors.body.data.find((u) => u.id === a.body.data.user.id).counts.products, 1);
+    assert.equal(JSON.stringify(visitors.body).includes("password_hash"), false);
+    const aid = a.cookie.match(/ledger_demo_shop=([^;]+)/)[1];
+    const detail = await request(
+      `/demo/admin/records?shop=${aid}&table=products&page=1`,
+      undefined,
+      a.cookie,
+    );
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.data.rows[0].id, pid);
+    assert.equal(
+      (await request(`/demo/admin/records?shop=${aid}&table=auth_users`, undefined, a.cookie))
+        .status,
+      400,
+    );
+    assert.equal((await request("/demo/admin/users", {}, a.cookie)).status, 405);
     // Simulate an account appearing in a reserved slot unexpectedly. Never give it
     // to a new visitor or recycle it after the failed registration.
     const bid = b.cookie.match(/ledger_demo_shop=([^;]+)/)[1];

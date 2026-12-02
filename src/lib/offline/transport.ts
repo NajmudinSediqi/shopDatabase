@@ -277,6 +277,7 @@ export async function reliableRequest(
       },
     };
   let entry: Submission;
+  if (ownerId() !== owner) return { data: null, error: { status: 401, message: "حساب تغییر کرده است؛ فورم را در حساب اصلی دوباره باز کنید" } };
   try {
     entry = await enqueue(path, body, intent);
   } catch {

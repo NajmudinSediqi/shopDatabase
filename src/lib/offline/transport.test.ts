@@ -24,6 +24,14 @@ beforeEach(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 describe("persistent submission delivery", () => {
+  it("does not move an in-flight form to another account while checking its saved request", async () => {
+    const write = vi.fn<Sender>(async () => ({ data: [], error: null }));
+    const request = reliableRequest("/data/query", body, sender(write), "account-switch");
+    await setOfflineUser({ ...owner, id: "different-account" });
+    expect((await request).error?.status).toBe(401);
+    expect(await offlineDb.submissions.count()).toBe(0);
+    expect(write).not.toHaveBeenCalled();
+  });
   it("accepts a form locally while the backend is old and resumes automatically after it is ready", async () => {
     const old: Sender = async path => path === "/auth/session" ? { data: { user: owner }, error: null } : { data: {}, error: null };
     expect((await reliableRequest("/data/query", body, old, "waiting-server")).error?.pending).toBe(true);

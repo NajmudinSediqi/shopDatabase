@@ -99,7 +99,9 @@ export const NAV: NavGroup[] = [
     icon: ShieldCheck,
     items: [
       { to: "/users", label: "کاربران، نقش‌ها و تنظیمات", icon: ShieldCheck, admin: true },
-      { to: "/settings", label: "تنظیمات فروشگاه", icon: Settings2, perm: "settings.manage" },
+      // Every signed-in user can review their own device-local sync history.
+      // The shop-settings tab still requires settings.manage; the API enforces writes.
+      { to: "/settings", label: "تنظیمات و همگام‌سازی", icon: Settings2 },
     ],
   },
   {

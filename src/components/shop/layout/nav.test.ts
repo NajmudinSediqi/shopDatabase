@@ -11,7 +11,7 @@ it("highlights only the correct page when routes share a prefix", () => {
 it("guards every page and account URL, including independent list and withdrawal permissions", () => {
   expect(canOpenPage("/assistant", () => true, false)).toBe(false);
   for (const item of NAV.flatMap((group) => group.items)) {
-    expect(canOpenPage(item.to, () => false, false)).toBe(item.to === "/profile");
+    expect(canOpenPage(item.to, () => false, false)).toBe(["/profile", "/settings"].includes(item.to));
     expect(canOpenPage(item.to, () => true, true)).toBe(true);
   }
   const salesList = (code: string) => code === "sales.list.view";

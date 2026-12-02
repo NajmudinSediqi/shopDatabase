@@ -95,10 +95,8 @@ test(
     await page.screenshot({ path: "output/offline-table-pending.png", fullPage: true });
       assert.equal(Number((await db.sql`SELECT COUNT(*) AS count FROM expenses`)[0].count), 0);
       await page.reload();
-      await expect(page.getByRole("button", { name: /همگام‌سازی/ })).toBeVisible({
-        timeout: 30000,
-      });
-      await expect(page.locator("tr[data-offline-record]")).toHaveCount(2);
+      await expect(page.locator("tr[data-offline-record]")).toHaveCount(2, { timeout: 30000 });
+      await expect(page.getByRole("button", { name: /^همگام‌سازی/ })).toHaveCount(0);
       await db.sql`UPDATE settings SET usd_to_afn=999 WHERE id=1`;
       await context.setOffline(false);
       await page.evaluate(() => {
@@ -121,10 +119,10 @@ test(
       );
       await expect(page.locator("tr[data-offline-record]")).toHaveCount(0);
       await expect(page.getByRole("button", { name: "بررسی ثبت همگام‌شده" })).toHaveCount(2);
-      await page.getByRole("button", { name: /همگام‌سازی/ }).click();
-      await expect(page.getByRole("dialog").getByText("همگام‌شده", { exact: true })).toHaveCount(2);
+      await page.goto(origin + "/settings");
+      await page.getByRole("tab", { name: "تاریخچهٔ همگام‌سازی" }).click();
+      await expect(page.getByRole("table").getByText("همگام‌شده", { exact: true })).toHaveCount(2);
       await page.screenshot({ path: "output/offline-sync-verified.png", fullPage: true });
-      await page.keyboard.press("Escape");
       const account = (await (await context.request.get(origin + "/api/auth/session")).json()).data
         .user;
       await page.evaluate(async (owner) => {

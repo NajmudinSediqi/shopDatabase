@@ -25,7 +25,8 @@ import {
 import { EmptyRow, PageHeader, StatCard, TableCard, NameCell } from "@/components/shop";
 import { useProducts } from "@/lib/queries";
 import { useMe } from "@/hooks/use-me";
-import { money, moneyTotals, sumKnown, savedExchangeRate, num } from "@/lib/format";
+import { money, moneyTotals, savedExchangeRate, num } from "@/lib/format";
+import { inventoryLocation, inventoryMatches, inventoryMovementTotals, inventoryQuantity, inventoryValue, type InventoryAvailability } from "@/lib/warehouse-summary";
 import { useCurrencyState } from "@/lib/currency";
 import { stockLabel } from "@/lib/units";
 import { useState } from "react";
@@ -56,17 +57,15 @@ function WarehousePage() {
   const { data: products = [] } = useProducts();
   const [search, setSearch] = useState("");
   const [product, setProduct] = useState("all");
-  const [availability, setAvailability] = useState("all");
+  const [availability, setAvailability] = useState<InventoryAvailability>("all");
+  const location = inventoryLocation(availability);
+  const locationLabel = location === "warehouse" ? "گدام" : location === "shop" ? "دکان" : "گدام و دکان";
   const filtered = products.filter((p) => {
     const query = search.trim().toLocaleLowerCase();
     return (
       (product === "all" || p.id === product) &&
       (!query || `${p.name} ${p.code ?? ""}`.toLocaleLowerCase().includes(query)) &&
-      (availability === "all" ||
-        (availability === "warehouse" && p.warehouse_qty > 0) ||
-        (availability === "shop" && p.shop_qty > 0) ||
-        (availability === "low" && p.stock <= Number(p.min_stock)) ||
-        (availability === "empty" && p.stock <= 0))
+      inventoryMatches(p, availability)
     );
   });
 
@@ -84,23 +83,17 @@ function WarehousePage() {
     },
   });
 
-  const stockValue = filtered.reduce((a, p) => a + Math.max(0, p.stock) * p.avg_cost_afn, 0);
-  const stockValueUsd = sumKnown(filtered.map(p => p.stock <= 0 ? 0 : p.avg_cost_usd == null ? null : p.stock * p.avg_cost_usd));
-  const low = filtered.filter((p) => p.stock <= Number(p.min_stock));
+  const stockValue = inventoryValue(filtered, location);
+  const low = filtered.filter((p) => inventoryQuantity(p, location) <= Number(p.min_stock));
   const productIds = new Set(filtered.map((p) => p.id));
-  const totalIn = moves
-    .filter((m) => m.type === "in" && productIds.has(m.product_id))
-    .reduce((a, m) => a + Number(m.qty), 0);
-  const totalOut = moves
-    .filter((m) => m.type === "out" && productIds.has(m.product_id))
-    .reduce((a, m) => a - Number(m.qty), 0);
+  const { incoming: totalIn, outgoing: totalOut } = inventoryMovementTotals(moves, productIds, location);
 
   const pgProducts = usePaged(filtered);
   return (
     <>
       <PageHeader
-        title="موجودی و ارزش انبار"
-        description="ارزش اجناس موجود در انبار بر اساس قیمت ورود — دارایی شما"
+        title="موجودی و ارزش گدام و دکان"
+        description={`ارزش ${locationLabel} بر اساس تعداد موجود و میانگین قیمت ورود؛ ورودی و خروجی از 500 حرکت اخیر محاسبه می‌شود${location ? "، با احتساب انتقال‌های این محل" : "، بدون انتقال داخلی"}.`}
         actions={
           <Button asChild variant="outline">
             <Link to="/stock-moves">
@@ -109,16 +102,20 @@ function WarehousePage() {
           </Button>
         }
       />
-      {me?.can("costs.view") && <HistoricalRateNotice missing={stockValueUsd == null} />}
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {me?.can("costs.view") && <HistoricalRateNotice missing={stockValue.usd == null} />}
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {me?.can("costs.view") && (
           <StatCard
-            label="ارزش کل انبار"
-            value={moneyTotals(stockValue, stockValueUsd)}
+            label={`ارزش ${locationLabel}`}
+            value={moneyTotals(stockValue.afn, stockValue.usd)}
             icon={Boxes}
             tone="gold"
           />
         )}
+        {me?.can("costs.view") && !location && (["warehouse", "shop"] as const).map(place => {
+          const value = inventoryValue(filtered, place);
+          return <StatCard key={place} label={place === "warehouse" ? "ارزش گدام" : "ارزش دکان"} value={moneyTotals(value.afn, value.usd)} icon={Boxes} tone="gold" />;
+        })}
         <StatCard
           label="ورودی‌های اخیر"
           value={num(totalIn)}
@@ -170,7 +167,7 @@ function WarehousePage() {
               <OptionSelect
                 value={availability}
                 onChange={(value) => {
-                  setAvailability(value);
+                  setAvailability(value as InventoryAvailability);
                   pgProducts.setPage(1);
                 }}
                 options={[
@@ -208,7 +205,7 @@ function WarehousePage() {
                 <TableHead className="text-start">میانگین قیمت خرید</TableHead>
               )}
               <TableHead className="text-start">قیمت فروش</TableHead>
-              {me?.can("costs.view") && <TableHead className="text-start">ارزش</TableHead>}
+              {me?.can("costs.view") && <TableHead className="text-start">ارزش {locationLabel}</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -237,7 +234,7 @@ function WarehousePage() {
                 <TableCell className="tabular">{money(p.sell_price, p.currency, savedExchangeRate(p))}</TableCell>
                 {me?.can("costs.view") && (
                   <TableCell className="font-semibold tabular">
-                    {moneyTotals(Math.max(0, p.stock) * p.avg_cost_afn, p.stock <= 0 ? 0 : p.avg_cost_usd == null ? null : p.stock * p.avg_cost_usd)}
+                    {(() => { const value = inventoryValue([p], location); return moneyTotals(value.afn, value.usd); })()}
                   </TableCell>
                 )}
               </TableRow>

@@ -154,14 +154,10 @@ function Dashboard() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         {admin && (
-          <Card className="p-5 shadow-soft lg:col-span-2 animate-rise">
+          <Card className="min-w-0 p-3 sm:p-5 shadow-soft lg:col-span-2 animate-rise">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="font-bold">روند فروش در بازه انتخاب‌شده</h3>
-              <div className="flex gap-3 text-xs text-muted-foreground">
-                <Legend cls="bg-chart-1" label="فروش" />
-                <Legend cls="bg-chart-2" label="سود ناخالص" />
-                <Legend cls="bg-chart-3" label="مصارف" />
-              </div>
+
             </div>
             <TrendChart data={daily} />
             <div className="mt-4 flex items-center justify-between border-t pt-3">
@@ -216,14 +212,5 @@ function Dashboard() {
         )}
       </div>
     </>
-  );
-}
-
-function Legend({ cls, label }: { cls: string; label: string }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span className={`size-2.5 rounded-full ${cls}`} />
-      {label}
-    </span>
   );
 }

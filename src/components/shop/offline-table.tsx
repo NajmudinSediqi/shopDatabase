@@ -242,7 +242,7 @@ const fieldLabels: Record<string, string> = {
   paid: "پرداخت",
   exchange_rate: "نرخ ثبت‌شدهٔ دالر",
 };
-function RecordDetails({
+export function RecordDetails({
   row,
   entry,
   labels,

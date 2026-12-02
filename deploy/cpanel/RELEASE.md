@@ -1,4 +1,6 @@
-# Deployment release — 2026-12-01
+# Deployment release — 2026-12-02
+
+Automatic submission follow-up: new form contents create independent records without a manual synchronization review. Exact retries retain their ID and historical rate. Temporary failures and old server-readiness blocks resume automatically with bounded backoff while the app is open; earlier waiting/invalid records no longer block new saves. No new migration beyond 0021 is required.
 
 Offline UI follow-up: queued records are now visible in their own tables with clear local/syncing/error states, readable review dialogs and retry controls. Synced server rows have green reviewable badges. Filters, owner isolation, confirmed totals and PDF exclusion are preserved. This UI follow-up adds no migration beyond the required 0021 receipt migration described below.
 

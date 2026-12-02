@@ -154,7 +154,7 @@ test(
             lastStatus: 409,
             error: "سرور باید همراه با مهاجرت ثبت مطمئن به‌روز شود؛ اطلاعات ارسال نشد",
             attempts: 1,
-            nextAttempt: 0,
+            nextAttempt: Date.now() + 60000,
             leaseUntil: 0,
           });
           tx.oncomplete = () => resolve();
